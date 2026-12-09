@@ -53,6 +53,16 @@ struct SettingsView: View {
                 card(title: "WhatsApp", symbol: "message.fill") {
                     Text(whatsapp.isAuthenticated ? "Conectado." : "Não conectado. Abra a aba WhatsApp e leia o QR code com o celular.")
                         .foregroundStyle(Theme.muted)
+                    HStack(spacing: 12) {
+                        Text("Zoom: \(Int((whatsapp.zoom * 100).rounded()))%")
+                            .font(.system(size: 15, weight: .semibold, design: .monospaced))
+                            .foregroundStyle(Theme.text)
+                            .frame(width: 110, alignment: .leading)
+                        Slider(value: $whatsapp.zoom, in: WhatsAppController.zoomRange, step: 0.05)
+                            .tint(Theme.red)
+                        Button("Padrão") { whatsapp.zoom = WhatsAppController.defaultZoom }
+                            .buttonStyle(DarkButtonStyle(compact: true))
+                    }
                     HStack {
                         Button { whatsapp.reload() } label: { Label("Recarregar", systemImage: "arrow.clockwise") }
                             .buttonStyle(DarkButtonStyle())

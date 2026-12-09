@@ -10,6 +10,23 @@ final class WhatsAppController: NSObject, ObservableObject {
     @Published private(set) var isAuthenticated = false
     @Published private(set) var activeChat: ActiveChat?
     @Published private(set) var isLoading = true
+    /// Zoom da página do WhatsApp (1 = 100%). Salvo no iPad.
+    @Published var zoom: Double {
+        didSet {
+            // Atribuir dentro do didSet não chama o didSet de novo.
+            if !Self.zoomRange.contains(zoom) {
+                zoom = min(max(zoom, Self.zoomRange.lowerBound), Self.zoomRange.upperBound)
+            }
+            webView.pageZoom = CGFloat(zoom)
+            UserDefaults.standard.set(zoom, forKey: Self.zoomKey)
+        }
+    }
+    static let zoomRange = 0.5...1.3
+    static let defaultZoom = 0.8
+    private static let zoomKey = "bsl.whatsappZoom"
+
+    func zoomIn() { zoom = (zoom * 20 + 1).rounded() / 20 }
+    func zoomOut() { zoom = (zoom * 20 - 1).rounded() / 20 }
 
     let webView: WKWebView
 
@@ -39,7 +56,10 @@ final class WhatsAppController: NSObject, ObservableObject {
         web.isOpaque = false
         web.backgroundColor = UIColor(Theme.background)
         if #available(iOS 16.4, *) { web.isInspectable = true }
+        let savedZoom = UserDefaults.standard.object(forKey: Self.zoomKey) as? Double ?? Self.defaultZoom
+        web.pageZoom = CGFloat(savedZoom)
         webView = web
+        zoom = savedZoom
         super.init()
         controller.add(WeakMessageHandler(self), contentWorld: .page, name: "bsl")
         webView.navigationDelegate = self

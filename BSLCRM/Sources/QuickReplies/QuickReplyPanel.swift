@@ -64,6 +64,13 @@ struct QuickReplyPanel: View {
                 Button { whatsapp.reload() } label: {
                     Label("Recarregar WhatsApp", systemImage: "arrow.clockwise")
                 }
+                Section("Zoom do WhatsApp: \(Int((whatsapp.zoom * 100).rounded()))%") {
+                    Button { whatsapp.zoomOut() } label: { Label("Diminuir", systemImage: "minus.magnifyingglass") }
+                    Button { whatsapp.zoomIn() } label: { Label("Aumentar", systemImage: "plus.magnifyingglass") }
+                    Button { whatsapp.zoom = WhatsAppController.defaultZoom } label: {
+                        Label("Padrão (\(Int(WhatsAppController.defaultZoom * 100))%)", systemImage: "arrow.uturn.backward")
+                    }
+                }
             } label: {
                 Image(systemName: "ellipsis")
                     .font(.system(size: 15, weight: .bold))
