@@ -2062,7 +2062,14 @@ function drawStoreFooter(ctx, y, seller, sellerPhone, validityFooter, customMeta
   if (storeReady) {
     ctx.imageSmoothingEnabled = true;
     ctx.imageSmoothingQuality = "high";
-    ctx.drawImage(storeImage, 0, 1040, 4032, 940, 0, y, W, H);
+    // Recorte "cover" proporcional (não estica a foto, qualquer que seja a resolução dela).
+    // Centro vertical do recorte: a faixa da loja na foto original (≈ 66% da altura).
+    const iw = storeImage.naturalWidth || 4032, ih = storeImage.naturalHeight || 2268;
+    let sw = iw, sh = iw * H / W;
+    if (sh > ih) { sh = ih; sw = ih * W / H; }
+    const sx = (iw - sw) / 2;
+    const sy = Math.min(Math.max(ih * 0.6658 - sh / 2, 0), ih - sh);
+    ctx.drawImage(storeImage, sx, sy, sw, sh, 0, y, W, H);
   } else {
     ctx.fillStyle="#111111"; ctx.fillRect(0,y,W,H);
   }
