@@ -13,6 +13,8 @@ struct RootView: View {
     @State private var revealedByTouch = false
     @State private var hideTask: Task<Void, Never>?
     @State private var offerRestore = false
+    /// A aba Cadastro só é criada na primeira visita e depois fica carregada.
+    @State private var portalOpened = false
     @AppStorage("bsl.restoredBackupId") private var restoredId = ""
     @AppStorage("bsl.dismissedBackupId") private var dismissedId = ""
 
@@ -27,6 +29,12 @@ struct RootView: View {
                 QuoteScreen()
                     .opacity(navigation.section == .quote ? 1 : 0)
                     .allowsHitTesting(navigation.section == .quote)
+                if portalOpened || navigation.section == .portal {
+                    PortalScreen()
+                        .opacity(navigation.section == .portal ? 1 : 0)
+                        .allowsHitTesting(navigation.section == .portal)
+                        .onAppear { portalOpened = true }
+                }
 
                 switch navigation.section {
                 case .kanban: KanbanView().transition(.opacity)

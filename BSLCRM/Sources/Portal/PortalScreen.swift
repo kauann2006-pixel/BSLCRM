@@ -1,0 +1,119 @@
+import SwiftUI
+import WebKit
+
+/// Aba "Cadastro": portal DF-e da SVRS (Consulta Cadastro de Contribuintes — CCC).
+/// Usa login gov.br; a sessão fica salva no iPad como no Safari.
+@MainActor
+final class PortalController: NSObject, ObservableObject, WKNavigationDelegate, WKUIDelegate {
+    static let homeURL = URL(string: "https://dfe-portal.svrs.rs.gov.br/Nfe/Ccc")!
+
+    @Published private(set) var isLoading = true
+    @Published private(set) var canGoBack = false
+    @Published private(set) var canGoForward = false
+    let webView: WKWebView
+    private var started = false
+
+    override init() {
+        let configuration = WKWebViewConfiguration()
+        configuration.websiteDataStore = .default()
+        configuration.defaultWebpagePreferences.preferredContentMode = .desktop
+        let web = WKWebView(frame: .zero, configuration: configuration)
+        web.allowsBackForwardNavigationGestures = true
+        web.isOpaque = false
+        web.backgroundColor = UIColor(Theme.background)
+        webView = web
+        super.init()
+        web.navigationDelegate = self
+        web.uiDelegate = self
+    }
+
+    /// Só carrega o site na primeira vez que a aba é aberta.
+    func startIfNeeded() {
+        guard !started else { return }
+        started = true
+        webView.load(URLRequest(url: Self.homeURL))
+    }
+
+    func home() { webView.load(URLRequest(url: Self.homeURL)) }
+    func reload() { webView.url == nil ? home() : webView.reload() }
+
+    private func refresh() {
+        canGoBack = webView.canGoBack
+        canGoForward = webView.canGoForward
+    }
+
+    func webView(_ webView: WKWebView, didStartProvisionalNavigation navigation: WKNavigation!) {
+        isLoading = true
+        refresh()
+    }
+
+    func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
+        isLoading = false
+        refresh()
+    }
+
+    func webView(_ webView: WKWebView, didFail navigation: WKNavigation!, withError error: Error) {
+        isLoading = false
+        refresh()
+    }
+
+    func webView(_ webView: WKWebView, didFailProvisionalNavigation navigation: WKNavigation!, withError error: Error) {
+        isLoading = false
+        refresh()
+    }
+
+    // Janelas novas (target=_blank, login gov.br) abrem na própria aba.
+    func webView(_ webView: WKWebView, createWebViewWith configuration: WKWebViewConfiguration,
+                 for navigationAction: WKNavigationAction, windowFeatures: WKWindowFeatures) -> WKWebView? {
+        if navigationAction.targetFrame == nil { webView.load(navigationAction.request) }
+        return nil
+    }
+
+    func webViewWebContentProcessDidTerminate(_ webView: WKWebView) {
+        reload()
+    }
+}
+
+struct PortalScreen: View {
+    @EnvironmentObject private var portal: PortalController
+
+    var body: some View {
+        ZStack(alignment: .bottomLeading) {
+            WebViewHost(webView: portal.webView)
+            if portal.isLoading {
+                ProgressView()
+                    .tint(Theme.red)
+                    .padding(12)
+                    .background(Theme.panel.opacity(0.9))
+                    .clipShape(Circle())
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+                    .allowsHitTesting(false)
+            }
+            HStack(spacing: 2) {
+                control("chevron.backward", enabled: portal.canGoBack) { portal.webView.goBack() }
+                control("chevron.forward", enabled: portal.canGoForward) { portal.webView.goForward() }
+                control("arrow.clockwise", enabled: true) { portal.reload() }
+                control("house.fill", enabled: true) { portal.home() }
+            }
+            .padding(4)
+            .background(Theme.panel.opacity(0.95))
+            .clipShape(Capsule())
+            .overlay(Capsule().stroke(Theme.line))
+            .shadow(color: .black.opacity(0.35), radius: 8, y: 3)
+            .padding(16)
+        }
+        .onAppear { portal.startIfNeeded() }
+    }
+
+    private func control(_ symbol: String, enabled: Bool, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            Image(systemName: symbol)
+                .font(.system(size: 15, weight: .semibold))
+                .foregroundStyle(enabled ? Theme.text : Theme.muted.opacity(0.4))
+                .frame(width: 38, height: 34)
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .disabled(!enabled)
+    }
+}
