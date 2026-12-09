@@ -1,0 +1,23 @@
+{
+  "name": "BSL LIGHT",
+  "identifier": "com.bsllight.source",
+  "subtitle": "Apps da BSL LIGHT para iPad",
+  "website": "https://github.com/kauann2006-pixel/BSLCRM",
+  "tintColor": "#FF3345",
+  "apps": [
+    {
+      "name": "BSL CRM",
+      "bundleIdentifier": "com.bsllight.bslcrm",
+      "developerName": "BSL LIGHT",
+      "subtitle": "WhatsApp + Kanban + Orçamento",
+      "localizedDescription": "WhatsApp Web com Kanban CRM, respostas rápidas e o Fazedor de Orçamento BSL integrados.",
+      "iconURL": "https://raw.githubusercontent.com/kauann2006-pixel/BSLCRM/main/sidestore/icon.png",
+      "tintColor": "#FF3345",
+      "category": "utilities",
+      "screenshots": [],
+      "versions": [],
+      "appPermissions": { "entitlements": [], "privacy": {} }
+    }
+  ],
+  "news": []
+}

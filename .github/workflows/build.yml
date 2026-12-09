@@ -81,3 +81,20 @@ jobs:
         with:
           files: ${{ env.APP_NAME }}.ipa
           generate_release_notes: true
+
+      - name: Atualizar source do SideStore
+        if: startsWith(github.ref, 'refs/tags/v')
+        run: |
+          SIZE=$(stat -f%z "$APP_NAME.ipa")
+          URL="https://github.com/${GITHUB_REPOSITORY}/releases/download/${GITHUB_REF_NAME}/${APP_NAME}.ipa"
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git fetch origin main
+          git checkout main
+          python3 scripts/update_source.py sidestore/apps.json \
+            --version "${{ steps.version.outputs.version }}" \
+            --build "${{ steps.version.outputs.build }}" \
+            --url "$URL" --size "$SIZE" --repo "$GITHUB_REPOSITORY"
+          git add sidestore/apps.json
+          git commit -m "SideStore: versão ${{ steps.version.outputs.version }}" || exit 0
+          git push origin main

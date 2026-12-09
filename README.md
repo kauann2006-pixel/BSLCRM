@@ -4,8 +4,9 @@ App para iPad da **BSL LIGHT**: WhatsApp Web com **Kanban CRM**, **respostas rá
 **Fazedor de Orçamento BSL** integrados, no visual preto e vermelho do Fazedor.
 Instalado pelo [SideStore](https://sidestore.io), sem Mac e sem conta paga de desenvolvedor.
 
-> ⚠️ Repositório **privado**: contém a tabela de preços e os dados do Fazedor de Orçamento.
-> Nunca coloque aqui backups da WaSpeed ou dados de clientes (o `.gitignore` já bloqueia os nomes comuns).
+> ⚠️ Repositório **público** (necessário para o source do SideStore). O Fazedor de Orçamento,
+> com a tabela de preços, faz parte do app. **Nunca** coloque aqui backups da WaSpeed ou dados de
+> clientes (o `.gitignore` já bloqueia os nomes comuns): eles ficam só no iPad.
 
 ## O que o app faz
 
@@ -36,10 +37,21 @@ texto "Segue seu orçamento, #primeiroNome" → imagem do orçamento → mover p
 Os dados ficam só no iPad (Application Support do app). Use **Ajustes → Backup** para exportar.
 
 ## Instalar no iPad
-1. Repositório → aba **Actions** → último build verde → baixe o artefato `BSLCRM-…`
-   (descompacte para obter `BSLCRM.ipa`), ou baixe o `.ipa` em **Releases**.
-2. No iPad: abra o `.ipa` com o **SideStore** (Compartilhar → SideStore).
-3. Abra o app, vá em **WhatsApp** e leia o QR code (celular → WhatsApp → Aparelhos conectados).
+
+### Pelo source do SideStore (recebe atualizações)
+No SideStore: **Sources → +** e cole:
+
+```
+https://raw.githubusercontent.com/kauann2006-pixel/BSLCRM/main/sidestore/apps.json
+```
+
+Depois, em **Browse**, instale o **BSL CRM**. Cada nova versão publicada (tag `v…`) aparece como atualização.
+
+### Manual
+Baixe o `BSLCRM.ipa` em **Releases** (ou o artefato do último build na aba **Actions**) e abra com o SideStore.
+
+### Primeiro uso
+Abra o app, vá em **WhatsApp** e leia o QR code (celular → WhatsApp → Aparelhos conectados).
 
 Limites da conta Apple gratuita no SideStore: renovar a cada 7 dias (o SideStore faz isso
 sozinho) e no máximo 3 apps ativos.
@@ -49,7 +61,7 @@ sozinho) e no máximo 3 apps ativos.
 git tag v1.0.0
 git push origin v1.0.0
 ```
-O GitHub Actions compila e cria a Release com o `BSLCRM.ipa`.
+O GitHub Actions compila, cria a Release com o `BSLCRM.ipa` e atualiza `sidestore/apps.json`.
 
 ## Como funciona por dentro
 - **SwiftUI**, iPadOS 16+. Projeto descrito em `project.yml` ([XcodeGen](https://github.com/yonaskolb/XcodeGen)).
