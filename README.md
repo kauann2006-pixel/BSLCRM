@@ -45,7 +45,7 @@ No SideStore: **Sources → +** e cole:
 https://raw.githubusercontent.com/kauann2006-pixel/BSLCRM/main/sidestore/apps.json
 ```
 
-Depois, em **Browse**, instale o **BSL CRM**. Cada nova versão publicada (tag `v…`) aparece como atualização.
+Depois, em **Browse**, instale o **BSL CRM**. Cada nova versão publicada aparece como atualização.
 
 ### Manual
 Baixe o `BSLCRM.ipa` em **Releases** (ou o artefato do último build na aba **Actions**) e abra com o SideStore.
@@ -57,11 +57,10 @@ Limites da conta Apple gratuita no SideStore: renovar a cada 7 dias (o SideStore
 sozinho) e no máximo 3 apps ativos.
 
 ## Publicar uma versão
-```bash
-git tag v1.0.0
-git push origin v1.0.0
-```
-O GitHub Actions compila, cria a Release com o `BSLCRM.ipa` e atualiza `sidestore/apps.json`.
+Todo envio (push) para a branch `main` gera uma versão nova automaticamente (`1.0.<número do build>`):
+o GitHub Actions compila, cria a Release com o `BSLCRM.ipa` e atualiza `sidestore/apps.json`.
+O iPad recebe a atualização pelo SideStore. Para mudar o começo da versão (ex.: 1.1), edite
+`MARKETING_VERSION` no `project.yml`.
 
 ## Como funciona por dentro
 - **SwiftUI**, iPadOS 16+. Projeto descrito em `project.yml` ([XcodeGen](https://github.com/yonaskolb/XcodeGen)).
