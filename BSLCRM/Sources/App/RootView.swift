@@ -12,6 +12,9 @@ struct RootView: View {
     @State private var sidebarVisible = false
     @State private var revealedByTouch = false
     @State private var hideTask: Task<Void, Never>?
+    @State private var offerRestore = false
+    @AppStorage("bsl.restoredBackupId") private var restoredId = ""
+    @AppStorage("bsl.dismissedBackupId") private var dismissedId = ""
 
     var body: some View {
         ZStack(alignment: .leading) {
@@ -72,6 +75,12 @@ struct RootView: View {
         .animation(.spring(response: 0.35, dampingFraction: 0.85), value: toasts.current)
         .onAppear {
             ReplyRunner.shared.configure(whatsapp: whatsapp, store: store, quote: quote, toasts: toasts)
+        }
+        .task {
+            offerRestore = await BSLBackup.shouldOffer(restoredId: restoredId, dismissedId: dismissedId)
+        }
+        .sheet(isPresented: $offerRestore) {
+            RestoreBackupView()
         }
         .onChange(of: quote.notice) { notice in
             if let notice {

@@ -18,6 +18,9 @@ Instalado pelo [SideStore](https://sidestore.io), sem Mac e sem conta paga de de
 | **Orçamento** | Fazedor de Orçamento BSL rodando dentro do app. Monte o orçamento e volte para a conversa: **Colar orçamento** envia a imagem na hora, sem baixar nem copiar. "Proposta em PDF" também fica pronta para colar. |
 | **Ajustes** | Importar da WaSpeed, backup, conectar/desconectar o WhatsApp. |
 
+### Backup da BSL na nuvem
+A pasta `backup/` pode guardar um backup **criptografado com AES-256-GCM** (sem o código de 20 letras ninguém lê os dados). Quando existe, o app oferece **Restaurar backup da BSL** na abertura e em **Ajustes**. Para gerar: `python3 scripts/pack_backup.py <pasta com data.json e media/> <pasta temporária> backup "Nome do backup"`.
+
 ### Fluxo do orçamento
 1. Na conversa do cliente, passe o mouse na borda esquerda e toque em **Orçamento**.
 2. Monte a configuração (produto, medida, estado…).

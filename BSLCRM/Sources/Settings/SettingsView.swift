@@ -14,11 +14,19 @@ struct SettingsView: View {
     @State private var pendingImport: (AppData, WaSpeedImporter.Summary)?
     @State private var confirmLogout = false
     @State private var errorMessage: String?
+    @State private var showRestore = false
 
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 18) {
                 Text("Ajustes").font(.system(size: 30, weight: .heavy)).foregroundStyle(Theme.text)
+
+                card(title: "Backup da BSL na nuvem", symbol: "icloud.and.arrow.down.fill") {
+                    Text("Seu backup da WaSpeed já vem guardado (criptografado). Toque em Restaurar e digite o código de 20 letras.")
+                        .foregroundStyle(Theme.muted)
+                    Button { showRestore = true } label: { Label("Restaurar backup da BSL", systemImage: "icloud.and.arrow.down") }
+                        .buttonStyle(RedButtonStyle())
+                }
 
                 card(title: "Importar da WaSpeed", symbol: "square.and.arrow.down.fill") {
                     Text("Traz o Kanban (colunas e conversas), as respostas rápidas com áudios, vídeos e imagens, as categorias e as anotações. Escolha o arquivo **WaSpeed-backup.zip** (ou o arquivo **000005.log** da pasta \"Local Extension Settings\"). Tokens e chaves de API do backup são ignorados.")
@@ -72,6 +80,7 @@ struct SettingsView: View {
             .frame(maxWidth: 820, alignment: .leading)
             .frame(maxWidth: .infinity)
         }
+        .sheet(isPresented: $showRestore) { RestoreBackupView() }
         .fileImporter(isPresented: Binding(get: { picking != nil }, set: { if !$0 { picking = nil } }),
                       allowedContentTypes: picking == .backup ? [.json] : [.zip, .data, .item]) { result in
             let target = picking

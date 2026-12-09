@@ -6,6 +6,7 @@ on:
     paths-ignore:
       - "sidestore/apps.json"
       - "README.md"
+      - "backup/**"
   pull_request:
   workflow_dispatch:
 
