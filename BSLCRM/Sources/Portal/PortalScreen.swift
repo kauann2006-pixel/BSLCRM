@@ -35,7 +35,9 @@ final class PortalController: NSObject, ObservableObject, WKNavigationDelegate, 
     }
 
     func home() { webView.load(URLRequest(url: Self.homeURL)) }
-    func reload() { webView.url == nil ? home() : webView.reload() }
+    func reload() {
+        if webView.url == nil { home() } else { webView.reload() }
+    }
 
     private func refresh() {
         canGoBack = webView.canGoBack
