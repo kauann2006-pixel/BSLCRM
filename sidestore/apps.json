@@ -17,6 +17,15 @@
       "screenshots": [],
       "versions": [
         {
+          "version": "1.0.7",
+          "buildVersion": "7",
+          "date": "2026-12-09T19:02:05Z",
+          "localizedDescription": "Versão 1.0.7",
+          "downloadURL": "https://github.com/kauann2006-pixel/BSLCRM/releases/download/v1.0.7/BSLCRM.ipa",
+          "size": 27336156,
+          "minOSVersion": "16.0"
+        },
+        {
           "version": "1.0.2",
           "buildVersion": "2",
           "date": "2026-12-09T16:07:53Z",
