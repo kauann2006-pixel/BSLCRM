@@ -203,6 +203,29 @@ enum BSLBackup {
     }
     #endif
 
+    /// O arquivo começa com "BSLPK1" (backup convertido, sem criptografia)?
+    static func isPack(_ url: URL) -> Bool {
+        guard let handle = try? FileHandle(forReadingFrom: url) else { return false }
+        defer { try? handle.close() }
+        return (try? handle.read(upToCount: 6)) == Data("BSLPK1".utf8)
+    }
+
+    /// Importa um arquivo .bslbackup escolhido no app Arquivos.
+    static func importPack(_ url: URL, mediaDirectory: URL) throws -> (AppData, WaSpeedImporter.Summary) {
+        let json = try unpack(url, mediaDirectory: mediaDirectory)
+        let decoder = JSONDecoder()
+        decoder.dateDecodingStrategy = .iso8601
+        let data = try decoder.decode(AppData.self, from: json)
+        var summary = WaSpeedImporter.Summary()
+        summary.columns = data.columns.count
+        summary.cards = data.columns.reduce(0) { $0 + $1.cards.count }
+        summary.categories = data.categories.count
+        summary.replies = data.replies.count
+        summary.mediaFiles = Set(data.replies.flatMap { $0.steps.compactMap(\.mediaFile) }).count
+        summary.notes = data.notes.count
+        return (data, summary)
+    }
+
     /// Desempacota o formato BSLPK1: devolve o data.json e grava as mídias.
     static func unpack(_ url: URL, mediaDirectory: URL) throws -> Data {
         let fm = FileManager.default

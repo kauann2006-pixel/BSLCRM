@@ -29,7 +29,7 @@ struct SettingsView: View {
                 }
 
                 card(title: "Importar da WaSpeed", symbol: "square.and.arrow.down.fill") {
-                    Text("Traz o Kanban (colunas e conversas), as respostas rápidas com áudios, vídeos e imagens, as categorias e as anotações. Escolha o arquivo **WaSpeed-backup.zip** (ou o arquivo **000005.log** da pasta \"Local Extension Settings\"). Tokens e chaves de API do backup são ignorados.")
+                    Text("Traz o Kanban (colunas e conversas), as respostas rápidas com áudios, vídeos e imagens, as categorias e as anotações. Escolha o arquivo **BSL-backup.bslbackup** (ou o **WaSpeed-backup.zip**, ou o **000005.log** da pasta \"Local Extension Settings\"). Tokens e chaves de API do backup são ignorados.")
                         .foregroundStyle(Theme.muted)
                     if importing {
                         HStack { ProgressView().tint(Theme.red); Text(importStatus).foregroundStyle(Theme.text) }
@@ -130,8 +130,15 @@ struct SettingsView: View {
             let access = url.startAccessingSecurityScopedResource()
             defer { if access { url.stopAccessingSecurityScopedResource() } }
             do {
-                let result = try WaSpeedImporter.importBackup(at: url, mediaDirectory: mediaDirectory) { message in
-                    Task { @MainActor in importStatus = message }
+                let result: (AppData, WaSpeedImporter.Summary)
+                if BSLBackup.isPack(url) {
+                    // Arquivo "BSL-backup.bslbackup" já convertido (Kanban, respostas e mídias).
+                    Task { @MainActor in importStatus = "Copiando áudios, vídeos e imagens…" }
+                    result = try BSLBackup.importPack(url, mediaDirectory: mediaDirectory)
+                } else {
+                    result = try WaSpeedImporter.importBackup(at: url, mediaDirectory: mediaDirectory) { message in
+                        Task { @MainActor in importStatus = message }
+                    }
                 }
                 await MainActor.run {
                     importing = false
