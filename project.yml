@@ -1,0 +1,55 @@
+name: BSLCRM
+options:
+  bundleIdPrefix: com.bsllight
+  deploymentTarget:
+    iOS: "16.0"
+  createIntermediateGroups: true
+settings:
+  base:
+    MARKETING_VERSION: "1.0.0"
+    CURRENT_PROJECT_VERSION: "1"
+    SWIFT_VERSION: "5.0"
+targets:
+  BSLCRM:
+    type: application
+    platform: iOS
+    sources:
+      - path: BSLCRM/Sources
+      - path: BSLCRM/Resources/Assets.xcassets
+      # Pastas copiadas inteiras para o app (mantêm a estrutura de subpastas)
+      - path: BSLCRM/Resources/Web
+        type: folder
+      - path: BSLCRM/Resources/Fazedor
+        type: folder
+    info:
+      path: BSLCRM/Info.plist
+      properties:
+        CFBundleDisplayName: BSL CRM
+        CFBundleShortVersionString: $(MARKETING_VERSION)
+        CFBundleVersion: $(CURRENT_PROJECT_VERSION)
+        UILaunchScreen:
+          UIColorName: ""
+        UIRequiresFullScreen: false
+        UIApplicationSupportsIndirectInputEvents: true
+        UIFileSharingEnabled: true
+        LSSupportsOpeningDocumentsInPlace: true
+        ITSAppUsesNonExemptEncryption: false
+        NSCameraUsageDescription: O WhatsApp usa a câmera para fotos e vídeos nas conversas.
+        NSMicrophoneUsageDescription: O WhatsApp usa o microfone para gravar áudios.
+        NSPhotoLibraryUsageDescription: Para enviar fotos e vídeos nas conversas.
+        NSPhotoLibraryAddUsageDescription: Para salvar imagens do orçamento e do WhatsApp.
+        UISupportedInterfaceOrientations~ipad:
+          - UIInterfaceOrientationPortrait
+          - UIInterfaceOrientationPortraitUpsideDown
+          - UIInterfaceOrientationLandscapeLeft
+          - UIInterfaceOrientationLandscapeRight
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.bsllight.bslcrm
+        PRODUCT_NAME: BSLCRM
+        TARGETED_DEVICE_FAMILY: "2"
+        ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
+        ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME: AccentColor
+        CODE_SIGNING_ALLOWED: "NO"
+        CODE_SIGNING_REQUIRED: "NO"
+        CODE_SIGN_IDENTITY: ""

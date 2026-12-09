@@ -1,0 +1,269 @@
+import SwiftUI
+
+/// Aba Kanban: colunas com as conversas (cartões). Arraste para mover; toque para abrir no WhatsApp.
+struct KanbanView: View {
+    @EnvironmentObject private var store: DataStore
+    @State private var search = ""
+    @State private var editingColumn: KanbanColumn?
+    @State private var hideEmpty = false
+
+    var body: some View {
+        VStack(spacing: 0) {
+            header
+            ScrollView(.horizontal) {
+                LazyHStack(alignment: .top, spacing: 14) {
+                    ForEach(visibleColumns) { column in
+                        KanbanColumnView(column: column, search: search, onEdit: { editingColumn = column })
+                    }
+                    Button {
+                        editingColumn = KanbanColumn(id: UUID().uuidString, name: "",
+                                                     colorHex: Theme.palette.randomElement()!, cards: [])
+                    } label: {
+                        Label("Nova coluna", systemImage: "plus")
+                            .frame(width: 220, height: 54)
+                    }
+                    .buttonStyle(DarkButtonStyle())
+                }
+                .padding(16)
+            }
+        }
+        .sheet(item: $editingColumn) { column in
+            ColumnEditor(column: column)
+        }
+    }
+
+    private var visibleColumns: [KanbanColumn] {
+        hideEmpty ? store.data.columns.filter { !$0.cards.isEmpty } : store.data.columns
+    }
+
+    private var header: some View {
+        HStack(spacing: 12) {
+            Text("Kanban").font(.system(size: 26, weight: .heavy)).foregroundStyle(Theme.text)
+            Text("\(store.data.columns.reduce(0) { $0 + $1.cards.count }) conversas")
+                .font(.system(size: 13, weight: .semibold))
+                .foregroundStyle(Theme.muted)
+            Spacer()
+            HStack {
+                Image(systemName: "magnifyingglass").foregroundStyle(Theme.muted)
+                TextField("Buscar nome ou número…", text: $search)
+                    .textInputAutocapitalization(.never)
+                    .disableAutocorrection(true)
+                if !search.isEmpty {
+                    Button { search = "" } label: { Image(systemName: "xmark.circle.fill").foregroundStyle(Theme.muted) }
+                        .buttonStyle(.plain)
+                }
+            }
+            .padding(10)
+            .frame(width: 320)
+            .background(Theme.panelRaised)
+            .clipShape(RoundedRectangle(cornerRadius: 10))
+            Toggle("Ocultar vazias", isOn: $hideEmpty)
+                .toggleStyle(.button)
+                .buttonStyle(.bordered)
+        }
+        .padding(.horizontal, 16)
+        .padding(.vertical, 12)
+        .background(Theme.panel)
+        .overlay(alignment: .bottom) { Rectangle().fill(Theme.line).frame(height: 1) }
+    }
+}
+
+private struct KanbanColumnView: View {
+    @EnvironmentObject private var store: DataStore
+    @EnvironmentObject private var whatsapp: WhatsAppController
+    @EnvironmentObject private var navigation: AppNavigation
+    @EnvironmentObject private var toasts: ToastCenter
+    let column: KanbanColumn
+    let search: String
+    let onEdit: () -> Void
+    @State private var isTargeted = false
+    @State private var limit = 200
+
+    var body: some View {
+        let cards = filteredCards
+        VStack(alignment: .leading, spacing: 0) {
+            HStack(spacing: 8) {
+                ColorDot(hex: column.colorHex, size: 10)
+                Text(column.name).font(.system(size: 15, weight: .bold)).foregroundStyle(Theme.text).lineLimit(1)
+                Spacer()
+                Text("\(column.cards.count)")
+                    .font(.system(size: 12, weight: .bold))
+                    .foregroundStyle(.white)
+                    .padding(.horizontal, 8)
+                    .padding(.vertical, 3)
+                    .background(Color(hex: column.colorHex).opacity(0.85))
+                    .clipShape(Capsule())
+                Menu {
+                    Button(action: onEdit) { Label("Renomear / cor", systemImage: "pencil") }
+                    Button { moveColumn(-1) } label: { Label("Mover para a esquerda", systemImage: "arrow.left") }
+                    Button { moveColumn(1) } label: { Label("Mover para a direita", systemImage: "arrow.right") }
+                    Button(role: .destructive) {
+                        store.data.columns.removeAll { $0.id == column.id }
+                    } label: { Label("Apagar coluna", systemImage: "trash") }
+                } label: {
+                    Image(systemName: "ellipsis").foregroundStyle(Theme.muted).frame(width: 28, height: 28)
+                }
+            }
+            .padding(12)
+            .overlay(alignment: .top) { Rectangle().fill(Color(hex: column.colorHex)).frame(height: 3) }
+
+            ScrollView {
+                LazyVStack(spacing: 8) {
+                    ForEach(cards.prefix(limit)) { card in
+                        KanbanCardView(card: card, columnId: column.id)
+                            .onTapGesture { open(card) }
+                            .draggable(card.key + "|" + column.id)
+                            .contextMenu { cardMenu(card) }
+                    }
+                    if cards.count > limit {
+                        Button("Mostrar mais (\(cards.count - limit))") { limit += 300 }
+                            .buttonStyle(DarkButtonStyle(compact: true))
+                            .padding(.vertical, 6)
+                    }
+                    if cards.isEmpty {
+                        Text(search.isEmpty ? "Arraste conversas para cá" : "Nada encontrado")
+                            .font(.system(size: 13))
+                            .foregroundStyle(Theme.muted)
+                            .frame(maxWidth: .infinity, minHeight: 80)
+                    }
+                }
+                .padding(.horizontal, 10)
+                .padding(.bottom, 12)
+            }
+        }
+        .frame(width: 290)
+        .background(Theme.panel)
+        .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
+        .overlay(RoundedRectangle(cornerRadius: 14, style: .continuous)
+            .stroke(isTargeted ? Theme.red : Theme.line, lineWidth: isTargeted ? 2 : 1))
+        .dropDestination(for: String.self) { items, _ in
+            for item in items {
+                let parts = item.split(separator: "|", maxSplits: 1).map(String.init)
+                guard parts.count == 2 else { continue }
+                store.move(cardKey: parts[0], from: parts[1], to: column.id)
+            }
+            return true
+        } isTargeted: { isTargeted = $0 }
+    }
+
+    private var filteredCards: [KanbanCard] {
+        guard !search.isEmpty else { return column.cards }
+        let digits = search.filter(\.isNumber)
+        return column.cards.filter { card in
+            card.name.localizedCaseInsensitiveContains(search) || (!digits.isEmpty && card.key.contains(digits))
+        }
+    }
+
+    @ViewBuilder
+    private func cardMenu(_ card: KanbanCard) -> some View {
+        Button { open(card) } label: { Label("Abrir no WhatsApp", systemImage: "message") }
+        Menu {
+            ForEach(store.data.columns.filter { $0.id != column.id }) { target in
+                Button(target.name) { store.move(cardKey: card.key, from: column.id, to: target.id) }
+            }
+        } label: { Label("Mover para…", systemImage: "arrow.right.square") }
+        Button(role: .destructive) {
+            store.removeCard(key: card.key, fromColumn: column.id)
+        } label: { Label("Tirar desta coluna", systemImage: "trash") }
+    }
+
+    private func moveColumn(_ offset: Int) {
+        guard let i = store.data.columns.firstIndex(where: { $0.id == column.id }) else { return }
+        let j = i + offset
+        guard store.data.columns.indices.contains(j) else { return }
+        store.data.columns.swapAt(i, j)
+    }
+
+    private func open(_ card: KanbanCard) {
+        navigation.section = .whatsapp
+        Task {
+            do {
+                try await whatsapp.openChat(id: card.id)
+            } catch {
+                toasts.show(error.localizedDescription, error: true)
+            }
+        }
+    }
+}
+
+private struct KanbanCardView: View {
+    @EnvironmentObject private var store: DataStore
+    let card: KanbanCard
+    let columnId: String
+
+    var body: some View {
+        HStack(spacing: 10) {
+            Text(initials)
+                .font(.system(size: 13, weight: .bold))
+                .foregroundStyle(.white)
+                .frame(width: 34, height: 34)
+                .background(Circle().fill(Theme.redGradient))
+            VStack(alignment: .leading, spacing: 2) {
+                Text(card.name).font(.system(size: 14, weight: .semibold)).foregroundStyle(Theme.text).lineLimit(1)
+                HStack(spacing: 4) {
+                    Text(displayNumber).font(.system(size: 11, design: .monospaced)).foregroundStyle(Theme.muted)
+                    if store.note(forKeys: [card.key]) != nil {
+                        Image(systemName: "note.text").font(.system(size: 10)).foregroundStyle(Theme.red)
+                    }
+                }
+            }
+            Spacer(minLength: 0)
+        }
+        .padding(10)
+        .background(Theme.card)
+        .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
+        .contentShape(Rectangle())
+    }
+
+    private var initials: String {
+        let letters = card.name.split(separator: " ").prefix(2).compactMap { $0.first(where: \.isLetter) }
+        return letters.isEmpty ? "#" : String(letters).uppercased()
+    }
+
+    private var displayNumber: String {
+        card.id.hasSuffix("@lid") ? "contato" : "+" + card.key
+    }
+}
+
+private struct ColumnEditor: View {
+    @EnvironmentObject private var store: DataStore
+    @Environment(\.dismiss) private var dismiss
+    @State var column: KanbanColumn
+
+    var body: some View {
+        NavigationStack {
+            Form {
+                TextField("Nome da coluna", text: $column.name)
+                ColorPicker("Cor", selection: Binding(get: { Color(hex: column.colorHex) },
+                                                     set: { column.colorHex = $0.hexString }), supportsOpacity: false)
+                Section("Cores rápidas") {
+                    LazyVGrid(columns: Array(repeating: GridItem(.flexible()), count: 6)) {
+                        ForEach(Theme.palette, id: \.self) { hex in
+                            Button { column.colorHex = hex } label: {
+                                Circle().fill(Color(hex: hex)).frame(width: 30, height: 30)
+                                    .overlay(Circle().stroke(.white, lineWidth: column.colorHex == hex ? 3 : 0))
+                            }
+                            .buttonStyle(.plain)
+                        }
+                    }
+                }
+            }
+            .navigationTitle("Coluna")
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) { Button("Cancelar") { dismiss() } }
+                ToolbarItem(placement: .confirmationAction) {
+                    Button("Salvar") {
+                        if let i = store.data.columns.firstIndex(where: { $0.id == column.id }) {
+                            store.data.columns[i].name = column.name
+                            store.data.columns[i].colorHex = column.colorHex
+                        } else {
+                            store.data.columns.append(column)
+                        }
+                        dismiss()
+                    }
+                    .disabled(column.name.trimmingCharacters(in: .whitespaces).isEmpty)
+                }
+            }
+        }
+    }
+}

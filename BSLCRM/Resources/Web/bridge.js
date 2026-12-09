@@ -1,0 +1,173 @@
+/*
+ * BSL CRM — ponte entre o app (Swift) e o WhatsApp Web.
+ * Usa a biblioteca aberta WA-JS (wppconnect-team/wa-js, Apache-2.0), carregada antes deste arquivo.
+ * O app chama window.BSL.<função>(args) e recebe eventos por webkit.messageHandlers.bsl.
+ */
+(function () {
+  "use strict";
+  if (window.BSL) return;
+
+  const post = message => {
+    try { window.webkit.messageHandlers.bsl.postMessage(message); } catch (_) {}
+  };
+  const sleep = ms => new Promise(resolve => setTimeout(resolve, ms));
+  const isReady = () => !!(window.WPP && (window.WPP.isReady || (window.WPP.loader && window.WPP.loader.isReady)));
+
+  async function waitReady(timeout = 60000) {
+    const start = Date.now();
+    while (!isReady()) {
+      if (Date.now() - start > timeout) throw new Error("O WhatsApp ainda está carregando. Tente de novo em alguns segundos.");
+      await sleep(250);
+    }
+  }
+
+  const serialize = id => (id && (id._serialized || (typeof id === "string" ? id : String(id)))) || null;
+
+  async function chatInfo(chat) {
+    if (!chat) return null;
+    const id = serialize(chat.id);
+    if (!id) return null;
+    let phone = null;
+    let lid = null;
+    try {
+      const entry = WPP.contact.getPnLidEntry ? await WPP.contact.getPnLidEntry(id) : null;
+      phone = serialize(entry && entry.phoneNumber);
+      lid = serialize(entry && entry.lid);
+    } catch (_) {}
+    if (!phone && id.endsWith("@c.us")) phone = id;
+    if (!lid && id.endsWith("@lid")) lid = id;
+    const contact = chat.contact || {};
+    const name = chat.formattedTitle || chat.name || contact.formattedName || contact.name || contact.pushname ||
+      (phone ? "+" + phone.split("@")[0] : "");
+    return { id, phone, lid, name: String(name || ""), isGroup: !!chat.isGroup };
+  }
+
+  async function resolveChatId(id) {
+    if (!id) throw new Error("Nenhuma conversa aberta.");
+    if (id.includes("@")) return id;
+    return id + "@c.us";
+  }
+
+  async function emitActive() {
+    try { post({ type: "activeChat", chat: await chatInfo(WPP.chat.getActiveChat()) }); } catch (_) {}
+  }
+
+  function start() {
+    if (!window.WPP) { setTimeout(start, 300); return; }
+    const onReady = () => {
+      post({ type: "ready", authenticated: !!(WPP.conn && WPP.conn.isAuthenticated && WPP.conn.isAuthenticated()) });
+      try { WPP.on("chat.active_chat", chat => chatInfo(chat).then(info => post({ type: "activeChat", chat: info }))); } catch (_) {}
+      try { WPP.on("conn.authenticated", () => post({ type: "auth", authenticated: true })); } catch (_) {}
+      try { WPP.on("conn.logout", () => post({ type: "auth", authenticated: false })); } catch (_) {}
+      try { WPP.on("conn.main_ready", () => { post({ type: "auth", authenticated: true }); emitActive(); }); } catch (_) {}
+      emitActive();
+    };
+    if (isReady()) onReady();
+    else if (WPP.loader && WPP.loader.onReady) WPP.loader.onReady(onReady);
+    else waitReady(600000).then(onReady).catch(() => {});
+  }
+
+  async function typing(chatId, seconds, recording) {
+    if (!seconds || seconds <= 0) return;
+    const ms = Math.min(seconds, 300) * 1000;
+    try {
+      if (recording) await WPP.chat.markIsRecording(chatId, ms);
+      else await WPP.chat.markIsComposing(chatId, ms);
+    } catch (_) {}
+    await sleep(ms);
+    try { await WPP.chat.markIsPaused(chatId); } catch (_) {}
+  }
+
+  window.BSL = {
+    async status() {
+      return { ready: isReady(), authenticated: isReady() && WPP.conn.isAuthenticated() };
+    },
+
+    async activeChat() {
+      await waitReady();
+      return chatInfo(WPP.chat.getActiveChat());
+    },
+
+    async openChat({ id }) {
+      await waitReady();
+      const candidates = id.includes("@") ? [id] : [id + "@c.us", id + "@lid"];
+      for (const candidate of candidates) {
+        try { await WPP.chat.openChatBottom(candidate); return true; } catch (_) {}
+        try {
+          const exists = await WPP.contact.queryExists(candidate);
+          if (exists && exists.wid) { await WPP.chat.openChatBottom(serialize(exists.wid)); return true; }
+        } catch (_) {}
+      }
+      throw new Error("Não foi possível abrir essa conversa no WhatsApp.");
+    },
+
+    async typing({ chatId, seconds, recording }) {
+      await waitReady();
+      await typing(await resolveChatId(chatId), seconds, recording);
+      return true;
+    },
+
+    async sendText({ chatId, text, typingSeconds }) {
+      await waitReady();
+      const id = await resolveChatId(chatId);
+      await typing(id, typingSeconds, false);
+      await WPP.chat.sendTextMessage(id, text, { createChat: true });
+      return true;
+    },
+
+    async sendFile({ chatId, dataUrl, kind, caption, filename, mimetype, typingSeconds }) {
+      await waitReady();
+      const id = await resolveChatId(chatId);
+      await typing(id, typingSeconds, kind === "audio");
+      const options = { type: kind, createChat: true };
+      if (kind === "audio") options.isPtt = true;
+      if (caption) options.caption = caption;
+      if (filename) options.filename = filename;
+      if (mimetype) options.mimetype = mimetype;
+      await WPP.chat.sendFileMessage(id, dataUrl, options);
+      return true;
+    },
+
+    async sendContact({ chatId, contactId, name }) {
+      await waitReady();
+      const id = await resolveChatId(chatId);
+      const contact = contactId.includes("@") ? contactId : contactId + "@c.us";
+      await WPP.chat.sendVCardContactMessage(id, { id: contact, name: name || undefined });
+      return true;
+    },
+
+    async markUnread({ chatId }) {
+      await waitReady();
+      await WPP.chat.markIsUnread(await resolveChatId(chatId));
+      return true;
+    },
+
+    async unpin({ chatId }) {
+      await waitReady();
+      await WPP.chat.pin(await resolveChatId(chatId), false);
+      return true;
+    },
+
+    async labels({ chatId, add = [], remove = [], removeAll = false }) {
+      await waitReady();
+      const id = await resolveChatId(chatId);
+      const ops = [];
+      if (removeAll) {
+        const chat = WPP.chat.get(id);
+        for (const labelId of (chat && chat.labels) || []) ops.push({ labelId: String(labelId), type: "remove" });
+      }
+      for (const labelId of remove) ops.push({ labelId: String(labelId), type: "remove" });
+      for (const labelId of add) ops.push({ labelId: String(labelId), type: "add" });
+      if (ops.length) await WPP.labels.addOrRemoveLabels([id], ops);
+      return true;
+    },
+
+    async listLabels() {
+      await waitReady();
+      const labels = await WPP.labels.getAllLabels();
+      return labels.map(label => ({ id: String(label.id), name: label.name, color: label.hexColor || label.color || null }));
+    }
+  };
+
+  start();
+})();

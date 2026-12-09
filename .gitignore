@@ -1,0 +1,15 @@
+# Projeto Xcode gerado pelo XcodeGen a partir do project.yml
+*.xcodeproj
+*.xcworkspace
+xcuserdata/
+DerivedData/
+build/
+Payload/
+*.ipa
+xcodebuild.log
+.DS_Store
+.swiftpm/
+
+# Nunca versionar backups/dados de clientes
+*waspeed*backup*
+*.log

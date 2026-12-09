@@ -1,0 +1,81 @@
+# BSL CRM
+
+App para iPad da **BSL LIGHT**: WhatsApp Web com **Kanban CRM**, **respostas rápidas** e o
+**Fazedor de Orçamento BSL** integrados, no visual preto e vermelho do Fazedor.
+Instalado pelo [SideStore](https://sidestore.io), sem Mac e sem conta paga de desenvolvedor.
+
+> ⚠️ Repositório **privado**: contém a tabela de preços e os dados do Fazedor de Orçamento.
+> Nunca coloque aqui backups da WaSpeed ou dados de clientes (o `.gitignore` já bloqueia os nomes comuns).
+
+## O que o app faz
+
+| Aba | Função |
+| --- | --- |
+| **WhatsApp** | WhatsApp Web completo. Barra de cima com: coluna do Kanban da conversa (mover/adicionar), anotação do cliente, **Colar orçamento** e **Respostas** (⌘R). |
+| **Kanban** | Colunas com as conversas. Arraste cartões entre colunas, toque para abrir a conversa, busque por nome ou número. |
+| **Respostas** | Categorias e respostas rápidas em sequência: texto (com "digitando…"), áudio (com "gravando…"), imagem, vídeo, arquivo, contato, Pix, **orçamento**, mover no Kanban, etiquetas, marcar não lida. Variáveis: `#primeiroNome`, `#nome`, `#numero`. |
+| **Orçamento** | Fazedor de Orçamento BSL rodando dentro do app. Monte o orçamento e volte para a conversa: **Colar orçamento** envia a imagem na hora, sem baixar nem copiar. "Proposta em PDF" também fica pronta para colar. |
+| **Ajustes** | Importar da WaSpeed, backup, conectar/desconectar o WhatsApp. |
+
+### Fluxo do orçamento
+1. Na conversa do cliente, toque em **Orçamento** na barra lateral.
+2. Monte a configuração (produto, medida, estado…).
+3. Volte para **WhatsApp** → **Colar orçamento** → *Imagem do orçamento atual*.
+   (Ou use o botão **Enviar para Fulano** no topo da aba Orçamento.)
+
+Também dá para criar uma resposta rápida com o passo **Orçamento (imagem)**, por exemplo:
+texto "Segue seu orçamento, #primeiroNome" → imagem do orçamento → mover para a coluna "Enviei orçamento".
+
+## Importar da WaSpeed
+1. Passe o `WaSpeed-backup.zip` para o iPad (iCloud Drive, Google Drive, OneDrive…).
+2. No app: **Ajustes → Importar da WaSpeed** → escolha o `.zip`
+   (ou o arquivo `000005.log` da pasta `2-dados/Local Extension Settings/...`).
+3. Confirme. São importados: colunas do Kanban com as conversas, respostas rápidas com áudios,
+   vídeos e imagens, categorias e anotações. Tokens/chaves do backup são ignorados.
+
+Os dados ficam só no iPad (Application Support do app). Use **Ajustes → Backup** para exportar.
+
+## Instalar no iPad
+1. Repositório → aba **Actions** → último build verde → baixe o artefato `BSLCRM-…`
+   (descompacte para obter `BSLCRM.ipa`), ou baixe o `.ipa` em **Releases**.
+2. No iPad: abra o `.ipa` com o **SideStore** (Compartilhar → SideStore).
+3. Abra o app, vá em **WhatsApp** e leia o QR code (celular → WhatsApp → Aparelhos conectados).
+
+Limites da conta Apple gratuita no SideStore: renovar a cada 7 dias (o SideStore faz isso
+sozinho) e no máximo 3 apps ativos.
+
+## Publicar uma versão
+```bash
+git tag v1.0.0
+git push origin v1.0.0
+```
+O GitHub Actions compila e cria a Release com o `BSLCRM.ipa`.
+
+## Como funciona por dentro
+- **SwiftUI**, iPadOS 16+. Projeto descrito em `project.yml` ([XcodeGen](https://github.com/yonaskolb/XcodeGen)).
+- **WhatsApp**: `WKWebView` com o WhatsApp Web (identificado como Safari do Mac) + a biblioteca aberta
+  [WA-JS](https://github.com/wppconnect-team/wa-js) (Apache-2.0, `Resources/Web/wa-js.js`) e a ponte
+  `Resources/Web/bridge.js`.
+- **Orçamento**: arquivos do Fazedor em `Resources/Fazedor`, servidos em `bsl://localhost/` por
+  `FazedorSchemeHandler` (mesmas rotas `/api/fazedor/*` do servidor do Windows). `Resources/Web/fazedor-shim.js`
+  troca as funções do Windows (salvar, copiar, PDF) pelas do iPad.
+- **Importador WaSpeed**: lê o LevelDB do `chrome.storage` direto do `.zip` (`Sources/Import`).
+
+```
+BSLCRM/Sources/App           estrutura, tema, navegação
+BSLCRM/Sources/WhatsApp      WhatsApp Web + barra BSL
+BSLCRM/Sources/Kanban        quadro Kanban
+BSLCRM/Sources/QuickReplies  respostas rápidas (lista, editor, execução)
+BSLCRM/Sources/Quote         Fazedor de Orçamento
+BSLCRM/Sources/Import        importador WaSpeed (LevelDB + zip)
+BSLCRM/Sources/Store         modelos e armazenamento local
+```
+
+### Atualizar o Fazedor de Orçamento
+Copie os arquivos novos do Fazedor (`index.html`, `app.js`, `quote-core.js`, `proposal-pdf.*`,
+`styles.css`, `sales-header.js`, `assets/`, `fotos-produtos/`) para `BSLCRM/Resources/Fazedor`.
+O ranking de vendas (Excel Online) só funciona na versão Windows.
+
+## Aviso
+Ferramentas que modificam o WhatsApp Web não são oficiais e vão contra os termos do WhatsApp.
+Evite disparos em massa para não ter o número restringido.
