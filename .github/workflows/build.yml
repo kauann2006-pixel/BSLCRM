@@ -82,7 +82,9 @@ jobs:
           path: ${{ env.APP_NAME }}.ipa
 
       - name: Publicar release
+        id: release
         if: steps.version.outputs.publish == 'true'
+        continue-on-error: true
         uses: softprops/action-gh-release@v2
         with:
           tag_name: v${{ steps.version.outputs.version }}
@@ -92,12 +94,32 @@ jobs:
           generate_release_notes: true
           make_latest: true
 
+      # Se o GitHub recusar criar a release, o .ipa vai para o branch "builds"
+      # (um único commit, substituído a cada versão) e o SideStore baixa de lá.
+      - name: Publicar .ipa no branch builds (alternativa)
+        if: steps.version.outputs.publish == 'true' && steps.release.outcome != 'success'
+        run: |
+          VERSION="${{ steps.version.outputs.version }}"
+          rm -rf /tmp/builds && mkdir -p /tmp/builds
+          cp "$APP_NAME.ipa" "/tmp/builds/$APP_NAME-$VERSION.ipa"
+          cd /tmp/builds
+          git init -q -b builds
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add . && git commit -q -m "BSL CRM $VERSION"
+          git push -f "https://x-access-token:${{ github.token }}@github.com/${GITHUB_REPOSITORY}.git" builds
+
       - name: Atualizar source do SideStore
         if: steps.version.outputs.publish == 'true'
         run: |
           SIZE=$(stat -f%z "$APP_NAME.ipa")
           TAG="v${{ steps.version.outputs.version }}"
-          URL="https://github.com/${GITHUB_REPOSITORY}/releases/download/${TAG}/${APP_NAME}.ipa"
+          if [ "${{ steps.release.outcome }}" = "success" ]; then
+            URL="https://github.com/${GITHUB_REPOSITORY}/releases/download/${TAG}/${APP_NAME}.ipa"
+          else
+            URL="https://raw.githubusercontent.com/${GITHUB_REPOSITORY}/builds/${APP_NAME}-${{ steps.version.outputs.version }}.ipa"
+          fi
+          echo "downloadURL: $URL"
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git fetch origin main
