@@ -10,6 +10,11 @@ final class WhatsAppController: NSObject, ObservableObject {
     @Published private(set) var isAuthenticated = false
     @Published private(set) var activeChat: ActiveChat?
     @Published private(set) var isLoading = true
+    /// Arquivo (PDF, documento…) aberto no WhatsApp, mostrado no visualizador do iPad.
+    @Published var previewFile: URL?
+    /// A tela saiu do WhatsApp Web (ex.: abriu um arquivo ou página): mostra "Voltar ao WhatsApp".
+    @Published private(set) var isOffWhatsApp = false
+    private var downloadDestinations: [ObjectIdentifier: URL] = [:]
     /// Zoom da página do WhatsApp (1 = 100%). Salvo no iPad.
     @Published var zoom: Double {
         didSet {
@@ -65,6 +70,15 @@ final class WhatsAppController: NSObject, ObservableObject {
         webView.navigationDelegate = self
         webView.uiDelegate = self
         webView.load(URLRequest(url: Self.homeURL))
+    }
+
+    /// Volta para a conversa quando algum arquivo ou página tomou a tela.
+    func backToWhatsApp() {
+        if webView.canGoBack, webView.backForwardList.backList.contains(where: { $0.url.host == Self.homeURL.host }) {
+            webView.goBack()
+        } else {
+            reload()
+        }
     }
 
     func reload() {
@@ -185,13 +199,35 @@ final class WhatsAppController: NSObject, ObservableObject {
 extension WhatsAppController: WKNavigationDelegate, WKUIDelegate {
     func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
         isLoading = false
+        updateOffWhatsApp()
+    }
+
+    func webView(_ webView: WKWebView, didCommit navigation: WKNavigation!) {
+        updateOffWhatsApp()
+    }
+
+    private func updateOffWhatsApp() {
+        isOffWhatsApp = webView.url.map { $0.host != Self.homeURL.host } ?? false
+    }
+
+    /// Arquivos do WhatsApp (blob:/data: ou mídia do whatsapp.net) não podem tomar a tela:
+    /// viram download e abrem no visualizador do iPad, que tem botão para fechar.
+    private func isFileURL(_ url: URL) -> Bool {
+        if url.scheme == "blob" || url.scheme == "data" { return true }
+        if let host = url.host, host.hasSuffix("whatsapp.net") { return true }
+        return false
     }
 
     func webView(_ webView: WKWebView, decidePolicyFor navigationAction: WKNavigationAction,
                  decisionHandler: @escaping (WKNavigationActionPolicy) -> Void) {
+        guard let url = navigationAction.request.url else { return decisionHandler(.allow) }
+        let mainFrame = navigationAction.targetFrame?.isMainFrame ?? false
+        if mainFrame, isFileURL(url) || navigationAction.shouldPerformDownload {
+            decisionHandler(.download)
+            return
+        }
         // Links externos (sites, mapas) abrem no Safari; o WhatsApp fica no app.
-        if let url = navigationAction.request.url, navigationAction.targetFrame?.isMainFrame ?? false,
-           let host = url.host, !host.hasSuffix("whatsapp.com"), !host.hasSuffix("whatsapp.net"),
+        if mainFrame, let host = url.host, !host.hasSuffix("whatsapp.com"), !host.hasSuffix("whatsapp.net"),
            url.scheme == "https" || url.scheme == "http" {
             UIApplication.shared.open(url)
             decisionHandler(.cancel)
@@ -200,10 +236,39 @@ extension WhatsAppController: WKNavigationDelegate, WKUIDelegate {
         decisionHandler(.allow)
     }
 
+    func webView(_ webView: WKWebView, decidePolicyFor navigationResponse: WKNavigationResponse,
+                 decisionHandler: @escaping (WKNavigationResponsePolicy) -> Void) {
+        let url = navigationResponse.response.url
+        let isAttachment = (navigationResponse.response as? HTTPURLResponse)?
+            .value(forHTTPHeaderField: "Content-Disposition")?.lowercased().hasPrefix("attachment") ?? false
+        if navigationResponse.isForMainFrame,
+           isAttachment || !navigationResponse.canShowMIMEType || url.map({ $0.host != Self.homeURL.host }) ?? false,
+           url.map({ isFileURL($0) || navigationResponse.response.mimeType == "application/pdf" || isAttachment }) ?? false {
+            decisionHandler(.download)
+            return
+        }
+        decisionHandler(.allow)
+    }
+
+    func webView(_ webView: WKWebView, navigationAction: WKNavigationAction, didBecome download: WKDownload) {
+        download.delegate = self
+    }
+
+    func webView(_ webView: WKWebView, navigationResponse: WKNavigationResponse, didBecome download: WKDownload) {
+        download.delegate = self
+    }
+
     func webView(_ webView: WKWebView, createWebViewWith configuration: WKWebViewConfiguration,
                  for navigationAction: WKNavigationAction, windowFeatures: WKWindowFeatures) -> WKWebView? {
-        // target=_blank
-        if let url = navigationAction.request.url { UIApplication.shared.open(url) }
+        // target=_blank: arquivo do WhatsApp abre no visualizador; site abre no Safari.
+        guard let url = navigationAction.request.url else { return nil }
+        if isFileURL(url) {
+            webView.startDownload(using: navigationAction.request) { [weak self] download in
+                download.delegate = self
+            }
+        } else if url.scheme == "https" || url.scheme == "http" {
+            UIApplication.shared.open(url)
+        }
         return nil
     }
 
@@ -216,6 +281,32 @@ extension WhatsAppController: WKNavigationDelegate, WKUIDelegate {
                  initiatedByFrame frame: WKFrameInfo, type: WKMediaCaptureType,
                  decisionHandler: @escaping (WKPermissionDecision) -> Void) {
         decisionHandler(origin.host.hasSuffix("whatsapp.com") ? .grant : .prompt)
+    }
+}
+
+extension WhatsAppController: WKDownloadDelegate {
+    func download(_ download: WKDownload, decideDestinationUsing response: URLResponse,
+                  suggestedFilename: String, completionHandler: @escaping (URL?) -> Void) {
+        let folder = FileManager.default.temporaryDirectory
+            .appendingPathComponent("whatsapp-arquivos", isDirectory: true)
+            .appendingPathComponent(UUID().uuidString, isDirectory: true)
+        try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        var name = suggestedFilename.isEmpty ? "arquivo" : suggestedFilename
+        if (name as NSString).pathExtension.isEmpty, response.mimeType == "application/pdf" { name += ".pdf" }
+        let destination = folder.appendingPathComponent(name)
+        downloadDestinations[ObjectIdentifier(download)] = destination
+        completionHandler(destination)
+    }
+
+    func downloadDidFinish(_ download: WKDownload) {
+        if let url = downloadDestinations.removeValue(forKey: ObjectIdentifier(download)) {
+            previewFile = url
+        }
+    }
+
+    func download(_ download: WKDownload, didFailWithError error: Error, resumeData: Data?) {
+        downloadDestinations.removeValue(forKey: ObjectIdentifier(download))
+        print("Falha ao abrir arquivo do WhatsApp:", error)
     }
 }
 

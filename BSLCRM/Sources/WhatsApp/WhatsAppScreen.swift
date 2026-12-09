@@ -1,4 +1,5 @@
 import SwiftUI
+import QuickLook
 
 /// WhatsApp Web ocupando a tela, com o painel de respostas rápidas à direita da conversa.
 struct WhatsAppScreen: View {
@@ -15,6 +16,17 @@ struct WhatsAppScreen: View {
                         .tint(Theme.red)
                         .foregroundStyle(Theme.muted)
                         .padding(.top, 120)
+                }
+                if whatsapp.isOffWhatsApp {
+                    Button {
+                        whatsapp.backToWhatsApp()
+                    } label: {
+                        Label("Voltar ao WhatsApp", systemImage: "chevron.backward")
+                            .font(.system(size: 15, weight: .bold))
+                    }
+                    .buttonStyle(RedButtonStyle())
+                    .shadow(color: .black.opacity(0.4), radius: 10, y: 4)
+                    .padding(.top, 12)
                 }
                 if let progress = runner.progress {
                     RunProgressBanner(progress: progress)
@@ -51,6 +63,8 @@ struct WhatsAppScreen: View {
             }
         }
         .animation(.easeOut(duration: 0.2), value: runner.progress)
+        // PDFs e documentos abertos no WhatsApp: visualizador do iPad (botão OK fecha).
+        .quickLookPreview($whatsapp.previewFile)
     }
 }
 
