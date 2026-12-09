@@ -15,8 +15,21 @@
       "tintColor": "#FF3345",
       "category": "utilities",
       "screenshots": [],
-      "versions": [],
-      "appPermissions": { "entitlements": [], "privacy": {} }
+      "versions": [
+        {
+          "version": "1.0.2",
+          "buildVersion": "2",
+          "date": "2026-12-09T16:07:53Z",
+          "localizedDescription": "Versão 1.0.2",
+          "downloadURL": "https://github.com/kauann2006-pixel/BSLCRM/releases/download/v1.0.2/BSLCRM.ipa",
+          "size": 27223836,
+          "minOSVersion": "16.0"
+        }
+      ],
+      "appPermissions": {
+        "entitlements": [],
+        "privacy": {}
+      }
     }
   ],
   "news": []
