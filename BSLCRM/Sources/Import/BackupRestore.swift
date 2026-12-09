@@ -10,7 +10,7 @@ import CryptoKit
 /// Só quem tem o código de 20 letras consegue abrir — o repositório é público,
 /// mas os dados dos clientes ficam ilegíveis sem o código.
 enum BSLBackup {
-    static let baseURL = URL(string: "https://raw.githubusercontent.com/kauann2006-pixel/BSLCRM/main/backup/")!
+    static let baseURL = URL(string: "https://raw.githubusercontent.com/kauann2006-pixel/BSLCRM/backup-data/backup/")!
 
     struct Manifest: Decodable, Equatable {
         struct Part: Decodable, Equatable {
