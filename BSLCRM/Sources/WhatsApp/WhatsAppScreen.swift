@@ -1,13 +1,13 @@
 import SwiftUI
 
-/// WhatsApp Web + barra BSL CRM (Kanban, anotação, respostas rápidas, colar orçamento).
+/// WhatsApp Web ocupando a tela, com o painel de respostas rápidas à direita da conversa.
 struct WhatsAppScreen: View {
     @EnvironmentObject private var whatsapp: WhatsAppController
     @EnvironmentObject private var runner: ReplyRunner
+    @AppStorage("bsl.replyPanelOpen") private var panelOpen = true
 
     var body: some View {
-        VStack(spacing: 0) {
-            ChatToolbar()
+        HStack(spacing: 0) {
             ZStack(alignment: .top) {
                 WebViewHost(webView: whatsapp.webView)
                 if whatsapp.isLoading {
@@ -22,209 +22,53 @@ struct WhatsAppScreen: View {
                         .transition(.move(edge: .top).combined(with: .opacity))
                 }
             }
-            .animation(.easeOut(duration: 0.2), value: runner.progress)
-        }
-    }
-}
-
-private struct ChatToolbar: View {
-    @EnvironmentObject private var whatsapp: WhatsAppController
-    @EnvironmentObject private var store: DataStore
-    @EnvironmentObject private var quote: QuoteController
-    @EnvironmentObject private var runner: ReplyRunner
-    @EnvironmentObject private var navigation: AppNavigation
-    @EnvironmentObject private var toasts: ToastCenter
-    @State private var showReplies = false
-    @State private var showNote = false
-
-    var body: some View {
-        HStack(spacing: 10) {
-            if let chat = whatsapp.activeChat {
-                chatTitle(chat)
-                ColumnChips(chat: chat)
-                Spacer(minLength: 8)
-                noteButton(chat)
-                quoteMenu(chat)
-                Button {
-                    showReplies = true
-                } label: {
-                    Label("Respostas", systemImage: "bolt.fill")
-                }
-                .buttonStyle(RedButtonStyle(compact: true))
-                .keyboardShortcut("r", modifiers: [.command])
-                .popover(isPresented: $showReplies, arrowEdge: .top) {
-                    ReplyPickerView(chat: chat) { showReplies = false }
-                        .frame(width: 440, height: 560)
-                }
-            } else {
-                Image(systemName: whatsapp.isAuthenticated ? "hand.point.up.left" : "qrcode.viewfinder")
-                    .foregroundStyle(Theme.red)
-                Text(whatsapp.isAuthenticated
-                     ? "Abra uma conversa para usar Kanban, respostas rápidas e orçamento."
-                     : "Conecte: no celular, WhatsApp → Aparelhos conectados → Conectar aparelho, e leia o QR code.")
-                    .font(.system(size: 14, weight: .medium))
-                    .foregroundStyle(Theme.muted)
-                    .lineLimit(1)
-                Spacer()
-            }
-            Button {
-                whatsapp.reload()
-            } label: {
-                Image(systemName: "arrow.clockwise")
-            }
-            .buttonStyle(DarkButtonStyle(compact: true))
-        }
-        .padding(.horizontal, 14)
-        .padding(.vertical, 9)
-        .frame(minHeight: 56)
-        .background(Theme.panel)
-        .overlay(alignment: .bottom) { Rectangle().fill(Theme.line).frame(height: 1) }
-    }
-
-    private func chatTitle(_ chat: ActiveChat) -> some View {
-        VStack(alignment: .leading, spacing: 1) {
-            Text(chat.name.isEmpty ? "Conversa" : chat.name)
-                .font(.system(size: 16, weight: .bold))
-                .foregroundStyle(Theme.text)
-                .lineLimit(1)
-            if let phone = chat.phone {
-                Text("+" + ChatKey.normalize(phone))
-                    .font(.system(size: 12, weight: .medium, design: .monospaced))
-                    .foregroundStyle(Theme.muted)
-            }
-        }
-        .frame(maxWidth: 220, alignment: .leading)
-    }
-
-    private func noteButton(_ chat: ActiveChat) -> some View {
-        let hasNote = store.note(forKeys: chat.keys) != nil
-        return Button {
-            showNote = true
-        } label: {
-            Image(systemName: hasNote ? "note.text" : "square.and.pencil")
-                .foregroundStyle(hasNote ? Theme.red : Theme.text)
-        }
-        .buttonStyle(DarkButtonStyle(compact: true))
-        .popover(isPresented: $showNote, arrowEdge: .top) {
-            NoteEditor(chat: chat).frame(width: 380, height: 300)
-        }
-    }
-
-    private func quoteMenu(_ chat: ActiveChat) -> some View {
-        Menu {
-            Button {
-                var step = ReplyStep(kind: .quoteImage)
-                step.text = nil
-                runner.run(step: step, title: "Orçamento", on: chat)
-            } label: {
-                Label("Imagem do orçamento atual", systemImage: "doc.richtext")
-            }
-            if let proposal = quote.lastProposal {
-                Button {
-                    runner.run(step: ReplyStep(kind: .quoteProposal), title: "Proposta em PDF", on: chat)
-                } label: {
-                    Label("Proposta em PDF · \(proposal.fileName)", systemImage: "doc.text.fill")
-                }
-            } else {
-                Text("Proposta em PDF: gere na aba Orçamento")
-            }
-            Divider()
-            Button {
-                navigation.section = .quote
-            } label: {
-                Label("Abrir aba Orçamento", systemImage: "arrow.right.circle")
-            }
-        } label: {
-            Label("Colar orçamento", systemImage: "doc.on.clipboard.fill")
-                .font(.system(size: 14, weight: .semibold))
-                .foregroundStyle(.white)
-                .padding(.horizontal, 12)
-                .padding(.vertical, 7)
-                .background(Theme.panelRaised)
-                .overlay(RoundedRectangle(cornerRadius: 10).stroke(Theme.red.opacity(0.7)))
-                .clipShape(RoundedRectangle(cornerRadius: 10))
-        }
-    }
-}
-
-/// Colunas do Kanban em que a conversa está + menu para mover.
-private struct ColumnChips: View {
-    @EnvironmentObject private var store: DataStore
-    let chat: ActiveChat
-
-    var body: some View {
-        let current = store.columns(for: chat)
-        Menu {
-            Section("Mover para") {
-                ForEach(store.data.columns) { column in
+            .overlay(alignment: .trailing) {
+                if !panelOpen {
                     Button {
-                        store.add(chat: chat, toColumn: column.id, exclusive: true)
+                        withAnimation(.easeOut(duration: 0.2)) { panelOpen = true }
                     } label: {
-                        if current.contains(where: { $0.id == column.id }) {
-                            Label(column.name, systemImage: "checkmark")
-                        } else {
-                            Text(column.name)
-                        }
+                        Image(systemName: "bolt.fill")
+                            .font(.system(size: 15, weight: .bold))
+                            .foregroundStyle(.white)
+                            .frame(width: 30, height: 56)
+                            .background(Theme.redGradient)
+                            .clipShape(UnevenRoundedCorners(radius: 10))
+                            .shadow(color: .black.opacity(0.35), radius: 6, x: -2)
                     }
+                    .buttonStyle(.plain)
+                    .help("Mostrar respostas rápidas")
+                    .keyboardShortcut("r", modifiers: [.command])
+                    .transition(.move(edge: .trailing))
                 }
             }
-            if !current.isEmpty {
-                Section("Também em") {
-                    ForEach(store.data.columns.filter { c in !current.contains(where: { $0.id == c.id }) }) { column in
-                        Button("+ \(column.name)") { store.add(chat: chat, toColumn: column.id) }
-                    }
+
+            if panelOpen {
+                QuickReplyPanel {
+                    withAnimation(.easeOut(duration: 0.2)) { panelOpen = false }
                 }
-                Button(role: .destructive) {
-                    store.remove(chat: chat, fromColumn: nil)
-                } label: {
-                    Label("Tirar do Kanban", systemImage: "trash")
-                }
+                .frame(width: 330)
+                .transition(.move(edge: .trailing))
             }
-        } label: {
-            HStack(spacing: 6) {
-                if current.isEmpty {
-                    Image(systemName: "plus.rectangle.on.rectangle")
-                    Text("Kanban")
-                } else {
-                    ForEach(current.prefix(2)) { column in
-                        HStack(spacing: 5) {
-                            ColorDot(hex: column.colorHex, size: 8)
-                            Text(column.name).lineLimit(1)
-                        }
-                    }
-                    if current.count > 2 { Text("+\(current.count - 2)") }
-                }
-                Image(systemName: "chevron.down").font(.system(size: 10, weight: .bold))
-            }
-            .font(.system(size: 13, weight: .semibold))
-            .foregroundStyle(Theme.text)
-            .padding(.horizontal, 10)
-            .padding(.vertical, 7)
-            .background(Theme.panelRaised)
-            .clipShape(Capsule())
         }
+        .animation(.easeOut(duration: 0.2), value: runner.progress)
     }
 }
 
-private struct NoteEditor: View {
-    @EnvironmentObject private var store: DataStore
-    let chat: ActiveChat
-    @State private var text = ""
+/// Aba presa na borda direita (cantos arredondados só do lado esquerdo).
+private struct UnevenRoundedCorners: Shape {
+    let radius: CGFloat
 
-    var body: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            Text("Anotação · \(chat.name)").font(.headline).foregroundStyle(Theme.text)
-            TextEditor(text: $text)
-                .scrollContentBackground(.hidden)
-                .padding(8)
-                .background(Theme.panelRaised)
-                .clipShape(RoundedRectangle(cornerRadius: 10))
-            Text("Salvo automaticamente, só neste iPad.").font(.caption).foregroundStyle(Theme.muted)
-        }
-        .padding(16)
-        .background(Theme.panel)
-        .onAppear { text = store.note(forKeys: chat.keys)?.text ?? "" }
-        .onChange(of: text) { value in store.setNote(value, for: chat) }
+    func path(in rect: CGRect) -> Path {
+        let r = min(radius, rect.height / 2, rect.width)
+        var path = Path()
+        path.move(to: CGPoint(x: rect.maxX, y: rect.minY))
+        path.addLine(to: CGPoint(x: rect.minX + r, y: rect.minY))
+        path.addQuadCurve(to: CGPoint(x: rect.minX, y: rect.minY + r), control: CGPoint(x: rect.minX, y: rect.minY))
+        path.addLine(to: CGPoint(x: rect.minX, y: rect.maxY - r))
+        path.addQuadCurve(to: CGPoint(x: rect.minX + r, y: rect.maxY), control: CGPoint(x: rect.minX, y: rect.maxY))
+        path.addLine(to: CGPoint(x: rect.maxX, y: rect.maxY))
+        path.closeSubpath()
+        return path
     }
 }
 

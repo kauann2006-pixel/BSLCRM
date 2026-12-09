@@ -12,16 +12,16 @@ Instalado pelo [SideStore](https://sidestore.io), sem Mac e sem conta paga de de
 
 | Aba | Função |
 | --- | --- |
-| **WhatsApp** | WhatsApp Web completo. Barra de cima com: coluna do Kanban da conversa (mover/adicionar), anotação do cliente, **Colar orçamento** e **Respostas** (⌘R). |
+| **WhatsApp** | WhatsApp Web em tela cheia com o **painel de Respostas Rápidas à direita da conversa** (busca, filtros Todas / Mais usadas / Categoria / Tipo / Sem categoria; um toque envia). No painel também ficam a coluna do Kanban da conversa, a anotação do cliente e **Colar orçamento**. O painel pode ser escondido (⌘R mostra de novo). O menu da esquerda fica escondido e aparece ao passar o mouse na borda esquerda (ou tocando na borda). |
 | **Kanban** | Colunas com as conversas. Arraste cartões entre colunas, toque para abrir a conversa, busque por nome ou número. |
 | **Respostas** | Categorias e respostas rápidas em sequência: texto (com "digitando…"), áudio (com "gravando…"), imagem, vídeo, arquivo, contato, Pix, **orçamento**, mover no Kanban, etiquetas, marcar não lida. Variáveis: `#primeiroNome`, `#nome`, `#numero`. |
 | **Orçamento** | Fazedor de Orçamento BSL rodando dentro do app. Monte o orçamento e volte para a conversa: **Colar orçamento** envia a imagem na hora, sem baixar nem copiar. "Proposta em PDF" também fica pronta para colar. |
 | **Ajustes** | Importar da WaSpeed, backup, conectar/desconectar o WhatsApp. |
 
 ### Fluxo do orçamento
-1. Na conversa do cliente, toque em **Orçamento** na barra lateral.
+1. Na conversa do cliente, passe o mouse na borda esquerda e toque em **Orçamento**.
 2. Monte a configuração (produto, medida, estado…).
-3. Volte para **WhatsApp** → **Colar orçamento** → *Imagem do orçamento atual*.
+3. Volte para **WhatsApp** → **Colar orçamento** (embaixo do painel da direita). O botão **PDF** ao lado envia a proposta.
    (Ou use o botão **Enviar para Fulano** no topo da aba Orçamento.)
 
 Também dá para criar uma resposta rápida com o passo **Orçamento (imagem)**, por exemplo:
@@ -74,7 +74,7 @@ O iPad recebe a atualização pelo SideStore. Para mudar o começo da versão (e
 
 ```
 BSLCRM/Sources/App           estrutura, tema, navegação
-BSLCRM/Sources/WhatsApp      WhatsApp Web + barra BSL
+BSLCRM/Sources/WhatsApp      WhatsApp Web + painel de respostas à direita
 BSLCRM/Sources/Kanban        quadro Kanban
 BSLCRM/Sources/QuickReplies  respostas rápidas (lista, editor, execução)
 BSLCRM/Sources/Quote         Fazedor de Orçamento

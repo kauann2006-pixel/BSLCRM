@@ -7,9 +7,14 @@ struct RootView: View {
     @EnvironmentObject private var store: DataStore
     @EnvironmentObject private var whatsapp: WhatsAppController
 
+    /// Menu da esquerda: escondido; aparece ao passar o mouse na borda esquerda
+    /// (ou tocando na borda, sem mouse) e some quando o ponteiro sai.
+    @State private var sidebarVisible = false
+    @State private var revealedByTouch = false
+    @State private var hideTask: Task<Void, Never>?
+
     var body: some View {
-        HStack(spacing: 0) {
-            Sidebar()
+        ZStack(alignment: .leading) {
             ZStack {
                 // WhatsApp e Orçamento ficam sempre carregados (só são escondidos),
                 // para não perder a sessão nem o orçamento em andamento.
@@ -29,7 +34,33 @@ struct RootView: View {
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
             .background(Theme.background)
+
+            if sidebarVisible && revealedByTouch {
+                Color.black.opacity(0.25)
+                    .ignoresSafeArea()
+                    .onTapGesture { hideSidebar() }
+                    .transition(.opacity)
+            }
+
+            // Faixa invisível na borda esquerda que revela o menu.
+            Color.clear
+                .frame(width: 8)
+                .frame(maxHeight: .infinity)
+                .contentShape(Rectangle())
+                .onHover { inside in if inside { showSidebar(touch: false) } }
+                .onTapGesture { showSidebar(touch: true) }
+                .ignoresSafeArea()
+
+            if sidebarVisible {
+                Sidebar(onSelect: hideSidebar)
+                    .shadow(color: .black.opacity(0.5), radius: 16, x: 4)
+                    .onHover { inside in
+                        if inside { hideTask?.cancel() } else if !revealedByTouch { scheduleHide() }
+                    }
+                    .transition(.move(edge: .leading))
+            }
         }
+        .animation(.easeOut(duration: 0.18), value: sidebarVisible)
         .background(Theme.background.ignoresSafeArea())
         .overlay(alignment: .bottom) {
             if let toast = toasts.current {
@@ -49,11 +80,33 @@ struct RootView: View {
             }
         }
     }
+
+    private func showSidebar(touch: Bool) {
+        hideTask?.cancel()
+        revealedByTouch = touch
+        sidebarVisible = true
+    }
+
+    private func hideSidebar() {
+        hideTask?.cancel()
+        sidebarVisible = false
+        revealedByTouch = false
+    }
+
+    private func scheduleHide() {
+        hideTask?.cancel()
+        hideTask = Task { @MainActor in
+            try? await Task.sleep(nanoseconds: 250_000_000)
+            guard !Task.isCancelled else { return }
+            hideSidebar()
+        }
+    }
 }
 
 private struct Sidebar: View {
     @EnvironmentObject private var navigation: AppNavigation
     @EnvironmentObject private var quote: QuoteController
+    let onSelect: () -> Void
 
     var body: some View {
         VStack(spacing: 6) {
@@ -68,10 +121,11 @@ private struct Sidebar: View {
 
             ForEach(AppSection.allCases.filter { $0 != .settings }) { section in
                 SidebarButton(section: section,
-                              badge: section == .quote && (quote.lastImage != nil || quote.lastProposal != nil))
+                              badge: section == .quote && (quote.lastImage != nil || quote.lastProposal != nil),
+                              onSelect: onSelect)
             }
             Spacer()
-            SidebarButton(section: .settings, badge: false)
+            SidebarButton(section: .settings, badge: false, onSelect: onSelect)
                 .padding(.bottom, 14)
         }
         .frame(width: 84)
@@ -84,11 +138,13 @@ private struct SidebarButton: View {
     @EnvironmentObject private var navigation: AppNavigation
     let section: AppSection
     let badge: Bool
+    let onSelect: () -> Void
 
     var body: some View {
         let selected = navigation.section == section
         Button {
             navigation.section = section
+            onSelect()
         } label: {
             VStack(spacing: 5) {
                 Image(systemName: section.symbol)
