@@ -18,7 +18,8 @@ env:
 
 jobs:
   build:
-    runs-on: macos-15
+    # Mac Intel: os Macs arm64 do GitHub estavam sem vaga (jobs cancelados na fila).
+    runs-on: macos-15-intel
     steps:
       - uses: actions/checkout@v4
 
