@@ -5,7 +5,7 @@ import AVFoundation
 #endif
 
 /// Vídeos de painel: arquivos guardados em "Vídeos de painel" (Documentos do app,
-/// visível também no app Arquivos). Um .zip importado vira uma pasta com o nome dele.
+/// visível também no app Arquivos). Um .zip ou .rar importado vira uma pasta com o nome dele.
 @MainActor
 final class VideoLibrary: ObservableObject {
     struct Item: Identifiable, Hashable {
@@ -27,13 +27,14 @@ final class VideoLibrary: ObservableObject {
             case "webp": return "image/webp"
             case "gif": return "image/gif"
             case "heic": return "image/heic"
+            case "heif": return "image/heif"
             default: return "video/mp4"
             }
         }
     }
 
     nonisolated static let videoExtensions: Set<String> = ["mp4", "mov", "m4v", "3gp", "webm"]
-    nonisolated static let imageExtensions: Set<String> = ["jpg", "jpeg", "png", "webp", "gif", "heic"]
+    nonisolated static let imageExtensions: Set<String> = ["jpg", "jpeg", "png", "webp", "gif", "heic", "heif"]
 
     @Published private(set) var items: [Item] = []
     @Published private(set) var importing = false
@@ -93,13 +94,15 @@ final class VideoLibrary: ObservableObject {
         }
     }
 
-    // MARK: Importar .zip
+    // MARK: Importar .zip / .rar
 
-    /// Extrai vídeos e imagens do .zip para uma pasta com o nome do arquivo.
-    func importZip(_ url: URL, completion: @escaping (Result<Int, Error>) -> Void) {
+    /// Importa um .zip ou .rar: cada arquivo vira uma pasta com os vídeos e imagens de dentro.
+    func importArchive(_ url: URL, completion: @escaping (Result<Int, Error>) -> Void) {
         guard !importing else { return }
+        let isRar = url.pathExtension.lowercased() == "rar"
+        let kind = isRar ? ".rar" : ".zip"
         importing = true
-        importStatus = "Abrindo o .zip…"
+        importStatus = "Abrindo o \(kind)…"
         let root = self.root
         Task.detached(priority: .userInitiated) {
             let access = url.startAccessingSecurityScopedResource()
@@ -108,22 +111,32 @@ final class VideoLibrary: ObservableObject {
             do {
                 let folderName = Self.safeName(url.deletingPathExtension().lastPathComponent)
                 let base = root.appendingPathComponent(folderName.isEmpty ? "Importados" : folderName, isDirectory: true)
-                let extracted = try ZipReader.extract(from: url, destination: { name in
+                let destination: (String) -> URL? = { name in
                     let parts = name.split(separator: "/").map(String.init)
                     guard let file = parts.last, !file.hasPrefix("."), !parts.contains("__MACOSX") else { return nil }
                     let ext = (file as NSString).pathExtension.lowercased()
                     guard Self.videoExtensions.contains(ext) || Self.imageExtensions.contains(ext) else { return nil }
                     var target = base
-                    for part in parts where part != "." { target.appendPathComponent(Self.safeName(part)) }
+                    for part in parts where part != "." && part != ".." { target.appendPathComponent(Self.safeName(part)) }
                     return target
-                }, progress: { done, total in
-                    if done % 5 == 0 {
-                        Task { @MainActor in self.importStatus = "Extraindo \(done) de \(total)…" }
-                    }
-                })
+                }
+                let extracted: [URL]
+                if isRar {
+                    extracted = try RarReader.extract(from: url, destination: destination, progress: { done in
+                        if done % 5 == 0 {
+                            Task { @MainActor in self.importStatus = "Extraindo \(done)…" }
+                        }
+                    })
+                } else {
+                    extracted = try ZipReader.extract(from: url, destination: destination, progress: { done, total in
+                        if done % 5 == 0 {
+                            Task { @MainActor in self.importStatus = "Extraindo \(done) de \(total)…" }
+                        }
+                    })
+                }
                 if extracted.isEmpty {
                     try? FileManager.default.removeItem(at: base)
-                    throw ZipError(message: "Não encontrei vídeos nem imagens dentro desse .zip.")
+                    throw ZipError(message: "Não encontrei vídeos nem imagens dentro desse \(kind).")
                 }
                 result = .success(extracted.count)
             } catch {

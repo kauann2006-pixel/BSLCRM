@@ -166,6 +166,22 @@
       await waitReady();
       const labels = await WPP.labels.getAllLabels();
       return labels.map(label => ({ id: String(label.id), name: label.name, color: label.hexColor || label.color || null }));
+    },
+
+    // Cria uma etiqueta (só WhatsApp Business) e devolve { id, name }.
+    async createLabel({ name }) {
+      await waitReady();
+      const label = await WPP.labels.addNewLabel(String(name));
+      if (!label) throw new Error("O WhatsApp não criou a etiqueta.");
+      return { id: String(label.id), name: label.name, color: label.hexColor || null };
+    },
+
+    // Salva o contato no WhatsApp (e na agenda do celular) como "Nome Sobrenome".
+    async saveContact({ chatId, name, surname }) {
+      await waitReady();
+      const id = await resolveChatId(chatId);
+      await WPP.contact.save(id, String(name), { surname: surname ? String(surname) : undefined, syncAddressBook: true });
+      return true;
     }
   };
 

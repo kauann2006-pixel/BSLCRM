@@ -24,10 +24,46 @@ final class DataStore: ObservableObject {
         mediaURL = media
         let file = base.appendingPathComponent("data.json")
         if let raw = try? Data(contentsOf: file), let decoded = try? JSONDecoder.bsl.decode(AppData.self, from: raw) {
-            data = decoded
+            data = Self.mergingOldPhones(decoded)
         } else {
             data = .starter
         }
+    }
+
+    /// Conversa que entrou ou saiu de colunas (para etiquetas do WhatsApp e relatórios).
+    struct CardChange {
+        let chatId: String
+        let key: String
+        let name: String
+        let added: [String]
+        let removed: [String]
+    }
+
+    /// Chamado depois de cada mudança de coluna feita pelo app.
+    var onCardsChanged: ((CardChange) -> Void)?
+
+    /// Junta o que estava separado pelo número antigo sem o 9 (mesmo cartão duas vezes na coluna,
+    /// anotação e nome guardados com a chave antiga).
+    static func mergingOldPhones(_ input: AppData) -> AppData {
+        var out = input
+        for i in out.columns.indices {
+            var seen = Set<String>()
+            out.columns[i].cards = out.columns[i].cards.filter { seen.insert($0.key).inserted }
+        }
+        var notes: [String: ChatNote] = [:]
+        for var note in out.notes {
+            note.id = ChatKey.phoneKey(note.id)
+            if let other = notes[note.id], other.text != note.text {
+                note.text = other.updatedAt > note.updatedAt ? other.text + "\n\n" + note.text : note.text + "\n\n" + other.text
+                note.updatedAt = max(other.updatedAt, note.updatedAt)
+            }
+            notes[note.id] = note
+        }
+        out.notes = notes.values.sorted { $0.updatedAt < $1.updatedAt }
+        var names: [String: String] = [:]
+        for (key, name) in out.contactNames { names[ChatKey.phoneKey(key)] = name }
+        out.contactNames = names
+        return out
     }
 
     // MARK: - Persistência
@@ -124,6 +160,8 @@ final class DataStore: ObservableObject {
 
     /// Coloca a conversa na coluna (sem duplicar).
     func add(chat: ActiveChat, toColumn columnId: String, exclusive: Bool = false) {
+        let before = columnIds(forKeys: chat.keys)
+        defer { notify(chatId: chat.id, keys: chat.keys, name: chat.name, before: before) }
         var newData = data
         if exclusive { Self.removeKeys(chat.keys, from: &newData, exceptColumn: columnId) }
         guard let index = newData.columns.firstIndex(where: { $0.id == columnId }) else { return }
@@ -136,6 +174,8 @@ final class DataStore: ObservableObject {
     }
 
     func remove(chat: ActiveChat, fromColumn columnId: String?) {
+        let before = columnIds(forKeys: chat.keys)
+        defer { notify(chatId: chat.id, keys: chat.keys, name: chat.name, before: before) }
         var newData = data
         if let columnId {
             let keys = Set(chat.keys)
@@ -158,6 +198,9 @@ final class DataStore: ObservableObject {
     /// Move um cartão (arrastar e soltar no Kanban).
     func move(cardKey: String, from sourceId: String, to targetId: String) {
         guard sourceId != targetId else { return }
+        let before = columnIds(forKeys: [cardKey])
+        let card = column(id: sourceId)?.cards.first { $0.key == cardKey }
+        defer { if let card { notify(chatId: card.id, keys: [cardKey], name: card.name, before: before) } }
         var newData = data
         guard let s = newData.columns.firstIndex(where: { $0.id == sourceId }),
               let t = newData.columns.firstIndex(where: { $0.id == targetId }),
@@ -172,7 +215,50 @@ final class DataStore: ObservableObject {
 
     func removeCard(key: String, fromColumn columnId: String) {
         guard let i = data.columns.firstIndex(where: { $0.id == columnId }) else { return }
+        let before = columnIds(forKeys: [key])
+        let card = data.columns[i].cards.first { $0.key == key }
         data.columns[i].cards.removeAll { $0.key == key }
+        if let card { notify(chatId: card.id, keys: [key], name: card.name, before: before) }
+    }
+
+    private func notify(chatId: String, keys: [String], name: String, before: [String]) {
+        let after = columnIds(forKeys: keys)
+        let added = after.filter { !before.contains($0) }
+        let removed = before.filter { !after.contains($0) }
+        guard !added.isEmpty || !removed.isEmpty else { return }
+        onCardsChanged?(CardChange(chatId: chatId, key: keys.first ?? ChatKey.normalize(chatId), name: name, added: added, removed: removed))
+    }
+
+    /// Contato salvo como "Nome Segmento": guarda o nome e o segmento e atualiza os cartões.
+    func saveContactInfo(chat: ActiveChat, fullName: String, segment: String?) {
+        var newData = data
+        let keys = Set(chat.keys)
+        for key in keys {
+            newData.contactNames[key] = fullName
+            if let segment, !segment.isEmpty {
+                var segments = newData.segments ?? [:]
+                segments[key] = segment
+                newData.segments = segments
+            }
+        }
+        for i in newData.columns.indices {
+            for j in newData.columns[i].cards.indices where keys.contains(newData.columns[i].cards[j].key) {
+                newData.columns[i].cards[j].name = fullName
+            }
+        }
+        data = newData
+    }
+
+    func segment(forKeys keys: [String]) -> String? {
+        for key in keys { if let value = data.segments?[key] { return value } }
+        return nil
+    }
+
+    /// Nome do contato: o salvo pelo app, o do cartão ou o número.
+    func displayName(forKey key: String) -> String? {
+        if let name = data.contactNames[key], !name.isEmpty { return name }
+        for column in data.columns { if let card = column.cards.first(where: { $0.key == key }) { return card.name } }
+        return nil
     }
 
     // MARK: - Anotações

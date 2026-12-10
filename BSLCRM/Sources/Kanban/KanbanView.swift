@@ -3,6 +3,8 @@ import SwiftUI
 /// Aba Kanban: colunas com as conversas (cartões). Arraste para mover; toque para abrir no WhatsApp.
 struct KanbanView: View {
     @EnvironmentObject private var store: DataStore
+    @EnvironmentObject private var whatsapp: WhatsAppController
+    @EnvironmentObject private var toasts: ToastCenter
     @State private var search = ""
     @State private var editingColumn: KanbanColumn?
     @State private var hideEmpty = false
@@ -29,6 +31,36 @@ struct KanbanView: View {
         }
         .sheet(item: $editingColumn) { column in
             ColumnEditor(column: column)
+        }
+    }
+
+    /// Liga cada coluna sem etiqueta à etiqueta do WhatsApp com o mesmo nome (sem criar nenhuma).
+    private func linkLabelsByName() {
+        Task {
+            do {
+                let labels = try await whatsapp.listLabels()
+                guard !labels.isEmpty else {
+                    toasts.show("Nenhuma etiqueta no WhatsApp (etiquetas só existem no WhatsApp Business).", error: true)
+                    return
+                }
+                let simple: (String) -> String = {
+                    $0.folding(options: [.caseInsensitive, .diacriticInsensitive], locale: .current)
+                        .trimmingCharacters(in: .whitespaces)
+                }
+                var linked = 0
+                var columns = store.data.columns
+                for i in columns.indices where columns[i].labelId == nil {
+                    if let label = labels.first(where: { simple($0.name) == simple(columns[i].name) }) {
+                        columns[i].labelId = label.id
+                        linked += 1
+                    }
+                }
+                store.data.columns = columns
+                toasts.show(linked == 0 ? "Nenhuma coluna nova com etiqueta de mesmo nome."
+                                        : "\(linked) coluna(s) ligada(s) às etiquetas.")
+            } catch {
+                toasts.show(error.localizedDescription, error: true)
+            }
         }
     }
 
@@ -60,6 +92,15 @@ struct KanbanView: View {
             Toggle("Ocultar vazias", isOn: $hideEmpty)
                 .toggleStyle(.button)
                 .buttonStyle(.bordered)
+            Menu {
+                Button { linkLabelsByName() } label: {
+                    Label("Ligar colunas às etiquetas de mesmo nome", systemImage: "tag")
+                }
+                Text("Cada coluna também pode ter a etiqueta escolhida em Editar coluna.")
+            } label: {
+                Image(systemName: "tag").font(.system(size: sz(16), weight: .semibold))
+            }
+            .buttonStyle(.bordered)
         }
         .padding(.horizontal, sz(16))
         .padding(.vertical, sz(12))
@@ -85,6 +126,10 @@ private struct KanbanColumnView: View {
             HStack(spacing: sz(8)) {
                 ColorDot(hex: column.colorHex, size: 10)
                 Text(column.name).font(.system(size: sz(15), weight: .bold)).foregroundStyle(Theme.text).lineLimit(1)
+                if column.labelId != nil {
+                    Image(systemName: "tag.fill").font(.system(size: sz(10))).foregroundStyle(Theme.muted)
+                        .help("Ligada a uma etiqueta do WhatsApp")
+                }
                 Spacer()
                 Text("\(column.cards.count)")
                     .font(.system(size: sz(12), weight: .bold))
@@ -94,7 +139,7 @@ private struct KanbanColumnView: View {
                     .background(Color(hex: column.colorHex).opacity(0.85))
                     .clipShape(Capsule())
                 Menu {
-                    Button(action: onEdit) { Label("Renomear / cor", systemImage: "pencil") }
+                    Button(action: onEdit) { Label("Editar coluna (nome, cor, etiqueta)", systemImage: "pencil") }
                     Button { moveColumn(-1) } label: { Label("Mover para a esquerda", systemImage: "arrow.left") }
                     Button { moveColumn(1) } label: { Label("Mover para a direita", systemImage: "arrow.right") }
                     Button(role: .destructive) {
@@ -227,13 +272,42 @@ private struct KanbanCardView: View {
 
 private struct ColumnEditor: View {
     @EnvironmentObject private var store: DataStore
+    @EnvironmentObject private var whatsapp: WhatsAppController
     @Environment(\.dismiss) private var dismiss
     @State var column: KanbanColumn
+    @State private var labels: [WhatsAppController.WALabel] = []
+    @State private var labelsMessage = "Carregando etiquetas…"
+    @State private var creating = false
 
     var body: some View {
         NavigationStack {
             Form {
                 TextField("Nome da coluna", text: $column.name)
+                Section {
+                    Picker("Etiqueta", selection: $column.labelId) {
+                        Text("Nenhuma").tag(String?.none)
+                        ForEach(labels) { label in
+                            Text(label.name).tag(String?.some(label.id))
+                        }
+                        if let id = column.labelId, !labels.contains(where: { $0.id == id }) {
+                            Text("Etiqueta \(id)").tag(String?.some(id))
+                        }
+                    }
+                    if !column.name.trimmingCharacters(in: .whitespaces).isEmpty,
+                       !labels.contains(where: { $0.name.caseInsensitiveCompare(column.name) == .orderedSame }) {
+                        Button {
+                            createLabel()
+                        } label: {
+                            Label(creating ? "Criando…" : "Criar etiqueta \"\(column.name)\" no WhatsApp", systemImage: "tag.fill")
+                        }
+                        .disabled(creating)
+                    }
+                } header: {
+                    Text("Etiqueta do WhatsApp")
+                } footer: {
+                    Text(labels.isEmpty ? labelsMessage
+                         : "Quem entrar nesta coluna ganha a etiqueta; quem sair, perde. Vale para o que você mover daqui para a frente.")
+                }
                 ColorPicker("Cor", selection: Binding(get: { Color(hex: column.colorHex) },
                                                      set: { column.colorHex = $0.hexString }), supportsOpacity: false)
                 Section("Cores rápidas") {
@@ -249,6 +323,7 @@ private struct ColumnEditor: View {
                 }
             }
             .navigationTitle("Coluna")
+            .task { await loadLabels() }
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) { Button("Cancelar") { dismiss() } }
                 ToolbarItem(placement: .confirmationAction) {
@@ -256,6 +331,7 @@ private struct ColumnEditor: View {
                         if let i = store.data.columns.firstIndex(where: { $0.id == column.id }) {
                             store.data.columns[i].name = column.name
                             store.data.columns[i].colorHex = column.colorHex
+                            store.data.columns[i].labelId = column.labelId
                         } else {
                             store.data.columns.append(column)
                         }
@@ -264,6 +340,33 @@ private struct ColumnEditor: View {
                     .disabled(column.name.trimmingCharacters(in: .whitespaces).isEmpty)
                 }
             }
+        }
+    }
+
+    private func loadLabels() async {
+        guard whatsapp.isReady else {
+            labelsMessage = "Abra o WhatsApp para escolher a etiqueta."
+            return
+        }
+        do {
+            labels = try await whatsapp.listLabels()
+            if labels.isEmpty { labelsMessage = "Nenhuma etiqueta. Etiquetas só existem no WhatsApp Business." }
+        } catch {
+            labelsMessage = error.localizedDescription
+        }
+    }
+
+    private func createLabel() {
+        creating = true
+        Task {
+            do {
+                let label = try await whatsapp.createLabel(name: column.name.trimmingCharacters(in: .whitespaces))
+                labels.append(label)
+                column.labelId = label.id
+            } catch {
+                labelsMessage = "Não criou: \(error.localizedDescription)"
+            }
+            creating = false
         }
     }
 }

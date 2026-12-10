@@ -22,6 +22,7 @@ struct QuickReplyPanel: View {
     @State private var editing: QuickReply?
     @State private var deleting: QuickReply?
     @State private var showNote = false
+    @State private var showSaveContact = false
     @State private var usage = ReplyUsage.load()
 
     var body: some View {
@@ -104,13 +105,40 @@ struct QuickReplyPanel: View {
                         .font(.system(size: sz(14), weight: .bold))
                         .foregroundStyle(Theme.text)
                         .lineLimit(1)
-                    if let phone = chat.phone {
-                        Text("+" + ChatKey.normalize(phone))
-                            .font(.system(size: sz(11), weight: .medium, design: .monospaced))
-                            .foregroundStyle(Theme.muted)
+                    HStack(spacing: sz(6)) {
+                        if let phone = chat.phone {
+                            Text("+" + ChatKey.digits(phone))
+                                .font(.system(size: sz(11), weight: .medium, design: .monospaced))
+                                .foregroundStyle(Theme.muted)
+                        }
+                        if let segment = store.segment(forKeys: chat.keys) {
+                            Text(segment)
+                                .font(.system(size: sz(10.5), weight: .bold))
+                                .foregroundStyle(Theme.red)
+                                .padding(.horizontal, sz(6))
+                                .padding(.vertical, sz(1))
+                                .background(Theme.red.opacity(0.15))
+                                .clipShape(Capsule())
+                        }
                     }
                 }
                 Spacer(minLength: 4)
+                Button {
+                    showSaveContact = true
+                } label: {
+                    Image(systemName: "person.crop.circle.badge.plus")
+                        .font(.system(size: sz(14), weight: .semibold))
+                        .foregroundStyle(store.segment(forKeys: chat.keys) != nil ? Theme.red : Theme.muted)
+                        .frame(width: sz(32), height: sz(32))
+                        .background(Theme.panelRaised)
+                        .clipShape(RoundedRectangle(cornerRadius: sz(8)))
+                }
+                .buttonStyle(.plain)
+                .help("Salvar contato como Nome Segmento")
+                .popover(isPresented: $showSaveContact, arrowEdge: .leading) {
+                    SaveContactView(chat: chat) { showSaveContact = false }
+                        .frame(width: sz(360))
+                }
                 Button {
                     showNote = true
                 } label: {

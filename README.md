@@ -12,10 +12,12 @@ Instalado pelo [SideStore](https://sidestore.io), sem Mac e sem conta paga de de
 
 | Aba | Função |
 | --- | --- |
-| **WhatsApp** | WhatsApp Web em tela cheia com o **painel de Respostas Rápidas à direita da conversa** (busca, filtros Todas / Mais usadas / Categoria / Tipo / Sem categoria; um toque envia). No painel também ficam a coluna do Kanban da conversa, a anotação do cliente e **Colar orçamento**. O painel pode ser escondido (⌘R mostra de novo). O menu da esquerda fica escondido e aparece ao passar o mouse na borda esquerda (ou tocando na borda). |
-| **Kanban** | Colunas com as conversas. Arraste cartões entre colunas, toque para abrir a conversa, busque por nome ou número. |
+| **WhatsApp** | WhatsApp Web em tela cheia com o **painel de Respostas Rápidas à direita da conversa** (busca, filtros Todas / Mais usadas / Categoria / Tipo / Sem categoria; um toque envia). No painel também ficam a coluna do Kanban da conversa, a anotação do cliente, **Salvar contato** (como "Nome Segmento", ex.: "João Igreja") e **Colar orçamento**. O painel pode ser escondido (⌘R mostra de novo). O menu da esquerda fica escondido e aparece ao passar o mouse na borda esquerda (ou tocando na borda). |
+| **Kanban** | Colunas com as conversas. Arraste cartões entre colunas, toque para abrir a conversa, busque por nome ou número. Cada coluna pode ter uma **etiqueta do WhatsApp** (Business): entrou na coluna, ganha a etiqueta; saiu, perde. Número antigo sem o 9 e com o 9 é a mesma conversa. |
+| **Relatórios** | Leads novos, orçamentos enviados, fechados, perdidos, taxa de fechamento, leads por dia, respostas mais usadas, entradas por coluna e funil de agora. Período: hoje, 7 dias, 30 dias, este mês, mês passado. |
 | **Respostas** | Categorias e respostas rápidas em sequência: texto (com "digitando…"), áudio (com "gravando…"), imagem, vídeo, arquivo, contato, Pix, **orçamento**, mover no Kanban, etiquetas, marcar não lida. Variáveis: `#primeiroNome`, `#nome`, `#numero`. |
 | **Orçamento** | Fazedor de Orçamento BSL rodando dentro do app. Monte o orçamento e volte para a conversa: **Colar orçamento** envia a imagem na hora, sem baixar nem copiar. "Proposta em PDF" também fica pronta para colar. |
+| **Vídeos** | Vídeos e fotos de painel importados de um **.zip ou .rar**. 1 toque mostra, 2 toques enviam na conversa aberta. |
 | **Ajustes** | Importar da WaSpeed, backup, conectar/desconectar o WhatsApp. |
 
 ### Backup da BSL na nuvem
@@ -74,11 +76,22 @@ O iPad recebe a atualização pelo SideStore. Para mudar o começo da versão (e
   `FazedorSchemeHandler` (mesmas rotas `/api/fazedor/*` do servidor do Windows). `Resources/Web/fazedor-shim.js`
   troca as funções do Windows (salvar, copiar, PDF) pelas do iPad.
 - **Importador WaSpeed**: lê o LevelDB do `chrome.storage` direto do `.zip` (`Sources/Import`).
+- **.rar** na aba Vídeos: biblioteca UnRAR da RARLAB (`BSLCRM/ThirdParty/unrar`, licença em `license.txt`),
+  pela ponte em C `Sources/Videos/Rar/bsl_unrar.*`. UnRAR source code may be used in any software to handle
+  RAR archives without limitations free of charge, but cannot be used to develop RAR (WinRAR) compatible
+  archiver and to re-create RAR compression algorithm, which is proprietary. Distribution of modified UnRAR
+  source code in separate form or as a part of other software is permitted, provided that full text of this
+  paragraph, starting from "UnRAR source code" words, is included in license, or in documentation if license
+  is not available, and in source code comments of resulting package.
+- **Relatórios**: histórico de eventos só no iPad (`Application Support/BSLCRM/eventos.jsonl`).
 
 ```
 BSLCRM/Sources/App           estrutura, tema, navegação
 BSLCRM/Sources/WhatsApp      WhatsApp Web + painel de respostas à direita
 BSLCRM/Sources/Kanban        quadro Kanban
+BSLCRM/Sources/Reports       relatórios e histórico de eventos
+BSLCRM/Sources/Contacts      salvar contato "Nome Segmento"
+BSLCRM/Sources/Videos        aba Vídeos (zip, rar)
 BSLCRM/Sources/QuickReplies  respostas rápidas (lista, editor, execução)
 BSLCRM/Sources/Quote         Fazedor de Orçamento
 BSLCRM/Sources/Import        importador WaSpeed (LevelDB + zip)

@@ -17,6 +17,8 @@ struct KanbanColumn: Codable, Identifiable, Hashable {
     var name: String
     var colorHex: String
     var cards: [KanbanCard]
+    /// Etiqueta do WhatsApp ligada à coluna: entrou na coluna, ganha a etiqueta; saiu, perde.
+    var labelId: String?
 }
 
 // MARK: - Respostas rápidas
@@ -152,6 +154,8 @@ struct AppData: Codable {
     var notes: [ChatNote] = []
     /// Nomes conhecidos dos contatos (chave → nome).
     var contactNames: [String: String] = [:]
+    /// Segmento escolhido ao salvar o contato (chave → "Igreja", "Eventos"…).
+    var segments: [String: String]?
 
     static var starter: AppData {
         var data = AppData()
@@ -177,9 +181,25 @@ struct AppData: Codable {
 
 enum ChatKey {
     /// "5549999999999@c.us" → "5549999999999"; "123@lid" → "123".
+    /// Celular brasileiro antigo, sem o 9 (55 + DDD + 8 dígitos), ganha o 9:
+    /// "554988887777" e "5549988887777" viram a mesma chave.
     static func normalize(_ id: String) -> String {
+        let base = digits(id)
+        return id.hasSuffix("@lid") ? base : phoneKey(base)
+    }
+
+    /// Só a parte antes do "@", sem símbolos (sem acrescentar o 9).
+    static func digits(_ id: String) -> String {
         let base = id.split(separator: "@", maxSplits: 1).first.map(String.init) ?? id
         return base.filter { $0.isNumber || $0.isLetter }
+    }
+
+    /// Acrescenta o 9 em celular brasileiro antigo (55 + DDD + 8 dígitos começando com 6, 7, 8 ou 9).
+    static func phoneKey(_ digits: String) -> String {
+        guard digits.count == 12, digits.hasPrefix("55"), digits.allSatisfy(\.isNumber) else { return digits }
+        let chars = Array(digits)
+        guard chars[2] != "0", chars[3] != "0", "6789".contains(chars[4]) else { return digits }
+        return String(chars[0..<4]) + "9" + String(chars[4...])
     }
 
     /// Id que o WhatsApp Web entende para abrir a conversa.
@@ -208,9 +228,9 @@ struct ActiveChat: Codable, Equatable {
 
     /// Id preferido para guardar no Kanban: o número, quando conhecido.
     var storageId: String {
-        if let phone { return ChatKey.normalize(phone) }
+        if let phone { return ChatKey.digits(phone) }
         if id.hasSuffix("@lid") { return id }
-        return ChatKey.normalize(id)
+        return ChatKey.digits(id)
     }
 
     var firstName: String {

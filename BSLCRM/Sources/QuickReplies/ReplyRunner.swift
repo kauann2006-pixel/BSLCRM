@@ -71,14 +71,25 @@ final class ReplyRunner: ObservableObject {
     }
 
     func run(_ reply: QuickReply, on chat: ActiveChat) {
-        start(title: reply.title) { runner in
+        start(title: reply.title, onSuccess: {
+            let log = EventLog.shared
+            log.record(.reply, chat: chat, title: reply.title)
+            if reply.steps.contains(where: { $0.kind == .quoteImage }) { log.record(.quote, chat: chat) }
+            if reply.steps.contains(where: { $0.kind == .quoteProposal }) { log.record(.proposal, chat: chat) }
+        }) { runner in
             try await runner.execute(reply: reply, chat: chat, depth: 0)
         }
     }
 
     /// Envia um único passo (usado pelo botão "Colar orçamento").
     func run(step: ReplyStep, title: String, on chat: ActiveChat) {
-        start(title: title) { runner in
+        start(title: title, onSuccess: {
+            switch step.kind {
+            case .quoteImage: EventLog.shared.record(.quote, chat: chat)
+            case .quoteProposal: EventLog.shared.record(.proposal, chat: chat)
+            default: break
+            }
+        }) { runner in
             runner.progress = Progress(title: title, step: 1, total: 1, detail: step.kind.title,
                                        estimates: [runner.estimate(step)])
             try await runner.execute(step: step, chat: chat, depth: 0)
@@ -88,7 +99,7 @@ final class ReplyRunner: ObservableObject {
     /// Envia um arquivo do iPad (aba Vídeos) para a conversa aberta.
     func sendLocalFile(_ url: URL, mime: String, isVideo: Bool, title: String, on chat: ActiveChat) {
         let size = (try? url.resourceValues(forKeys: [.fileSizeKey]).fileSize) ?? 0
-        start(title: title) { runner in
+        start(title: title, onSuccess: { EventLog.shared.record(.video, chat: chat, title: title) }) { runner in
             runner.progress = Progress(title: title, step: 1, total: 1, detail: isVideo ? "Vídeo" : "Imagem",
                                        estimates: [2 + Double(size) / 1_000_000])
             guard let whatsapp = runner.whatsapp else { throw RunError(message: "WhatsApp indisponível.") }
@@ -99,7 +110,8 @@ final class ReplyRunner: ObservableObject {
         }
     }
 
-    private func start(title: String, _ body: @escaping (ReplyRunner) async throws -> Void) {
+    private func start(title: String, onSuccess: (() -> Void)? = nil,
+                       _ body: @escaping (ReplyRunner) async throws -> Void) {
         guard !isRunning else {
             toasts?.show("Aguarde: ainda estou enviando \"\(progress?.title ?? "")\".", error: true)
             return
@@ -109,7 +121,10 @@ final class ReplyRunner: ObservableObject {
             guard let self else { return }
             do {
                 try await body(self)
-                if !Task.isCancelled { self.toasts?.show("\"\(title)\" enviado.") }
+                if !Task.isCancelled {
+                    self.toasts?.show("\"\(title)\" enviado.")
+                    onSuccess?()
+                }
             } catch is CancellationError {
             } catch {
                 if !Task.isCancelled { self.toasts?.show(error.localizedDescription, error: true) }
@@ -242,7 +257,7 @@ final class ReplyRunner: ObservableObject {
 
     /// Variáveis aceitas no texto: #primeiroNome, #nome, #numero.
     func fill(_ text: String, chat: ActiveChat) -> String {
-        let number = chat.phone.map { ChatKey.normalize($0) } ?? ""
+        let number = chat.phone.map { ChatKey.digits($0) } ?? ""
         return text
             .replacingOccurrences(of: "#primeiroNome", with: chat.firstName)
             .replacingOccurrences(of: "#nome", with: chat.name)

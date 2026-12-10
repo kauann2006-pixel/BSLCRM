@@ -2,9 +2,17 @@ import SwiftUI
 import AVKit
 import UniformTypeIdentifiers
 
-/// Aba Vídeos: vídeos de painel importados de um .zip.
+/// Aba Vídeos: vídeos e fotos de painel importados de um .zip ou .rar.
 /// 1 toque abre a miniatura; 2 toques enviam direto para a conversa aberta no WhatsApp.
 struct VideosScreen: View {
+    /// .zip e .rar (o iPad conhece o .rar como "com.rarlab.rar-archive").
+    static let archiveTypes: [UTType] = {
+        var types: [UTType] = [.zip]
+        if let rar = UTType("com.rarlab.rar-archive") { types.append(rar) }
+        if let rar = UTType(filenameExtension: "rar"), !types.contains(rar) { types.append(rar) }
+        return types
+    }()
+
     @EnvironmentObject private var library: VideoLibrary
     @EnvironmentObject private var whatsapp: WhatsAppController
     @EnvironmentObject private var runner: ReplyRunner
@@ -47,9 +55,9 @@ struct VideosScreen: View {
             }
         }
         .animation(.easeOut(duration: 0.2), value: runner.progress)
-        .fileImporter(isPresented: $picking, allowedContentTypes: [.zip]) { result in
+        .fileImporter(isPresented: $picking, allowedContentTypes: Self.archiveTypes) { result in
             guard case .success(let url) = result else { return }
-            library.importZip(url) { outcome in
+            library.importArchive(url) { outcome in
                 switch outcome {
                 case .success(let count): toasts.show("\(count) vídeos e imagens importados.")
                 case .failure(let error): toasts.show(error.localizedDescription, error: true)
@@ -101,7 +109,7 @@ struct VideosScreen: View {
                 }
             } else {
                 Button { picking = true } label: {
-                    Label("Importar .zip", systemImage: "square.and.arrow.down.fill")
+                    Label("Importar .zip ou .rar", systemImage: "square.and.arrow.down.fill")
                 }
                 .buttonStyle(RedButtonStyle(compact: true))
             }
@@ -185,12 +193,12 @@ struct VideosScreen: View {
             Text("Nenhum vídeo ainda")
                 .font(.system(size: sz(20), weight: .bold))
                 .foregroundStyle(Theme.text)
-            Text("Toque em **Importar .zip** e escolha o seu zip de mídias. Cada zip vira uma pasta aqui.\nTambém dá para colocar vídeos direto pelo app Arquivos, na pasta BSL CRM › Vídeos de painel.")
+            Text("Toque em **Importar .zip ou .rar** e escolha o arquivo com as mídias. Cada arquivo vira uma pasta aqui.\nTambém dá para colocar vídeos direto pelo app Arquivos, na pasta BSL CRM › Vídeos de painel.")
                 .multilineTextAlignment(.center)
                 .foregroundStyle(Theme.muted)
                 .frame(maxWidth: sz(520))
             Button { picking = true } label: {
-                Label("Importar .zip", systemImage: "square.and.arrow.down.fill")
+                Label("Importar .zip ou .rar", systemImage: "square.and.arrow.down.fill")
             }
             .buttonStyle(RedButtonStyle())
             .disabled(library.importing)

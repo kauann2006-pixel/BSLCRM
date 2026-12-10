@@ -30,13 +30,14 @@ struct BSLCRMApp: App {
 }
 
 enum AppSection: String, CaseIterable, Identifiable {
-    case whatsapp, kanban, replies, quote, videos, portal, orders, settings
+    case whatsapp, kanban, reports, replies, quote, videos, portal, orders, settings
     var id: String { rawValue }
 
     var title: String {
         switch self {
         case .whatsapp: return "WhatsApp"
         case .kanban: return "Kanban"
+        case .reports: return "Relatórios"
         case .replies: return "Respostas"
         case .quote: return "Orçamento"
         case .videos: return "Vídeos"
@@ -50,6 +51,7 @@ enum AppSection: String, CaseIterable, Identifiable {
         switch self {
         case .whatsapp: return "message.fill"
         case .kanban: return "rectangle.split.3x1.fill"
+        case .reports: return "chart.bar.fill"
         case .replies: return "bolt.fill"
         case .quote: return "doc.richtext.fill"
         case .videos: return "play.rectangle.fill"

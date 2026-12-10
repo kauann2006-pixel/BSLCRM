@@ -163,6 +163,34 @@ final class WhatsAppController: NSObject, ObservableObject {
         try await call("labels", ["chatId": chatId, "add": add, "remove": remove, "removeAll": removeAll])
     }
 
+    struct WALabel: Identifiable, Hashable {
+        let id: String
+        let name: String
+        let color: String?
+    }
+
+    /// Etiquetas do WhatsApp Business (vazio no WhatsApp comum).
+    func listLabels() async throws -> [WALabel] {
+        let raw = try await call("listLabels") as? [[String: Any]] ?? []
+        return raw.compactMap { item in
+            guard let id = item["id"] as? String else { return nil }
+            return WALabel(id: id, name: item["name"] as? String ?? "", color: item["color"] as? String)
+        }
+    }
+
+    func createLabel(name: String) async throws -> WALabel {
+        guard let item = try await call("createLabel", ["name": name]) as? [String: Any],
+              let id = item["id"] as? String else { throw BridgeError(message: "O WhatsApp não criou a etiqueta.") }
+        return WALabel(id: id, name: item["name"] as? String ?? name, color: item["color"] as? String)
+    }
+
+    /// Salva o contato no WhatsApp como "Nome Sobrenome" (o sobrenome é o segmento).
+    func saveContact(chatId: String, name: String, surname: String?) async throws {
+        var args: [String: Any] = ["chatId": chatId, "name": name]
+        if let surname, !surname.isEmpty { args["surname"] = surname }
+        try await call("saveContact", args)
+    }
+
     // MARK: - Eventos
 
     fileprivate func handle(message: Any) {

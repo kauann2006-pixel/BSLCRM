@@ -39,6 +39,7 @@ struct RootView: View {
 
                 switch navigation.section {
                 case .kanban: KanbanView().transition(.opacity)
+                case .reports: ReportsScreen().transition(.opacity)
                 case .replies: QuickRepliesView().transition(.opacity)
                 case .videos: VideosScreen().transition(.opacity)
                 case .settings: SettingsView().transition(.opacity)
@@ -87,6 +88,7 @@ struct RootView: View {
         .animation(.spring(response: 0.35, dampingFraction: 0.85), value: toasts.current)
         .onAppear {
             ReplyRunner.shared.configure(whatsapp: whatsapp, store: store, quote: quote, toasts: toasts)
+            CRMSync.attach(store: store, whatsapp: whatsapp, toasts: toasts)
         }
         .task {
             offerRestore = await BSLBackup.shouldOffer(restoredId: restoredId, dismissedId: dismissedId)
