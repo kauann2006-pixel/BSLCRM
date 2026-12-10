@@ -199,8 +199,8 @@ final class DataStore: ObservableObject {
     func move(cardKey: String, from sourceId: String, to targetId: String) {
         guard sourceId != targetId else { return }
         let before = columnIds(forKeys: [cardKey])
-        let card = column(id: sourceId)?.cards.first { $0.key == cardKey }
-        defer { if let card { notify(chatId: card.id, keys: [cardKey], name: card.name, before: before) } }
+        let original = column(id: sourceId)?.cards.first { $0.key == cardKey }
+        defer { if let original { notify(chatId: original.id, keys: [cardKey], name: original.name, before: before) } }
         var newData = data
         guard let s = newData.columns.firstIndex(where: { $0.id == sourceId }),
               let t = newData.columns.firstIndex(where: { $0.id == targetId }),
