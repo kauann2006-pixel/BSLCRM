@@ -85,6 +85,20 @@ final class ReplyRunner: ObservableObject {
         }
     }
 
+    /// Envia um arquivo do iPad (aba Vídeos) para a conversa aberta.
+    func sendLocalFile(_ url: URL, mime: String, isVideo: Bool, title: String, on chat: ActiveChat) {
+        let size = (try? url.resourceValues(forKeys: [.fileSizeKey]).fileSize) ?? 0
+        start(title: title) { runner in
+            runner.progress = Progress(title: title, step: 1, total: 1, detail: isVideo ? "Vídeo" : "Imagem",
+                                       estimates: [2 + Double(size) / 1_000_000])
+            guard let whatsapp = runner.whatsapp else { throw RunError(message: "WhatsApp indisponível.") }
+            let data = try Data(contentsOf: url, options: .mappedIfSafe)
+            try Task.checkCancellation()
+            try await whatsapp.sendFile(chatId: chat.id, data: data, mime: mime, kind: isVideo ? "video" : "image",
+                                        filename: url.lastPathComponent)
+        }
+    }
+
     private func start(title: String, _ body: @escaping (ReplyRunner) async throws -> Void) {
         guard !isRunning else {
             toasts?.show("Aguarde: ainda estou enviando \"\(progress?.title ?? "")\".", error: true)

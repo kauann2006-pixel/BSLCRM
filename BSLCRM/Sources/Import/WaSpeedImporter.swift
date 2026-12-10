@@ -267,6 +267,18 @@ enum WaSpeedImporter {
 enum ZipReader {
     /// Extrai as entradas cujo nome passa no filtro. Suporta "store" e "deflate".
     static func extractEntries(from url: URL, to directory: URL, where include: (String) -> Bool) throws -> [URL] {
+        var count = 0
+        return try extract(from: url) { name in
+            guard include(name) else { return nil }
+            defer { count += 1 }
+            return directory.appendingPathComponent("\(count)-" + (name.split(separator: "/").last.map(String.init) ?? "entrada"))
+        }
+    }
+
+    /// Extrai cada entrada para o destino que `destination` devolver (nil = pula).
+    /// `progress` recebe (entradas processadas, total).
+    static func extract(from url: URL, destination: (String) -> URL?,
+                        progress: ((Int, Int) -> Void)? = nil) throws -> [URL] {
         let zip = try Data(contentsOf: url, options: .alwaysMapped)
         func u16(_ o: Int) -> Int { Int(zip[o]) | Int(zip[o + 1]) << 8 }
         func u32(_ o: Int) -> Int { u16(o) | u16(o + 2) << 16 }
@@ -295,7 +307,8 @@ enum ZipReader {
 
         var outputs: [URL] = []
         var p = cdOffset
-        for _ in 0..<entryCount {
+        for index in 0..<entryCount {
+            progress?(index, entryCount)
             guard p + 46 <= zip.count, u32(p) == 0x0201_4b50 else { break }
             let method = u16(p + 10)
             var compressedSize = u32(p + 20)
@@ -321,11 +334,12 @@ enum ZipReader {
             }
             p = extraEnd + commentLength
 
-            guard !name.hasSuffix("/"), include(name) else { continue }
+            guard !name.hasSuffix("/"), let output = destination(name) else { continue }
             guard u32(localOffset) == 0x0403_4b50 else { continue }
             let dataStart = localOffset + 30 + u16(localOffset + 26) + u16(localOffset + 28)
+            guard dataStart + compressedSize <= zip.count else { continue }
             let compressed = zip[dataStart..<(dataStart + compressedSize)]
-            let output = directory.appendingPathComponent("\(outputs.count)-" + (name.split(separator: "/").last.map(String.init) ?? "entrada"))
+            try FileManager.default.createDirectory(at: output.deletingLastPathComponent(), withIntermediateDirectories: true)
             switch method {
             case 0:
                 try compressed.write(to: output)

@@ -86,7 +86,7 @@ private struct UnevenRoundedCorners: Shape {
     }
 }
 
-private struct RunProgressBanner: View {
+struct RunProgressBanner: View {
     @EnvironmentObject private var runner: ReplyRunner
     let progress: ReplyRunner.Progress
 

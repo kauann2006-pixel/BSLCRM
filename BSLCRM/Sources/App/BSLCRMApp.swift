@@ -7,6 +7,7 @@ struct BSLCRMApp: App {
     @StateObject private var quote = QuoteController()
     @StateObject private var toasts = ToastCenter()
     @StateObject private var navigation = AppNavigation()
+    @StateObject private var videos = VideoLibrary()
     @Environment(\.scenePhase) private var scenePhase
 
     var body: some Scene {
@@ -17,6 +18,7 @@ struct BSLCRMApp: App {
                 .environmentObject(quote)
                 .environmentObject(toasts)
                 .environmentObject(navigation)
+                .environmentObject(videos)
                 .environmentObject(ReplyRunner.shared)
                 .preferredColorScheme(.dark)
                 .tint(Theme.red)
@@ -28,7 +30,7 @@ struct BSLCRMApp: App {
 }
 
 enum AppSection: String, CaseIterable, Identifiable {
-    case whatsapp, kanban, replies, quote, portal, orders, settings
+    case whatsapp, kanban, replies, quote, videos, portal, orders, settings
     var id: String { rawValue }
 
     var title: String {
@@ -37,6 +39,7 @@ enum AppSection: String, CaseIterable, Identifiable {
         case .kanban: return "Kanban"
         case .replies: return "Respostas"
         case .quote: return "Orçamento"
+        case .videos: return "Vídeos"
         case .portal: return "Cadastro"
         case .orders: return "Pedidos"
         case .settings: return "Ajustes"
@@ -49,6 +52,7 @@ enum AppSection: String, CaseIterable, Identifiable {
         case .kanban: return "rectangle.split.3x1.fill"
         case .replies: return "bolt.fill"
         case .quote: return "doc.richtext.fill"
+        case .videos: return "play.rectangle.fill"
         case .portal: return "building.columns.fill"
         case .orders: return "cart.fill"
         case .settings: return "gearshape.fill"

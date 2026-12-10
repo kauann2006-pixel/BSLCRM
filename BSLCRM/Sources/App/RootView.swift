@@ -37,6 +37,7 @@ struct RootView: View {
                 switch navigation.section {
                 case .kanban: KanbanView().transition(.opacity)
                 case .replies: QuickRepliesView().transition(.opacity)
+                case .videos: VideosScreen().transition(.opacity)
                 case .settings: SettingsView().transition(.opacity)
                 default: EmptyView()
                 }
