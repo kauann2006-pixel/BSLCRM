@@ -92,7 +92,7 @@ private struct RunProgressBanner: View {
 
     var body: some View {
         HStack(spacing: 12) {
-            ProgressView().tint(.white)
+            ProgressRing(progress: progress)
             VStack(alignment: .leading, spacing: 2) {
                 Text("Enviando \"\(progress.title)\"").font(.system(size: 14, weight: .bold))
                 Text(progress.total > 1 ? "Passo \(progress.step) de \(progress.total) · \(progress.detail)" : progress.detail)
@@ -108,5 +108,31 @@ private struct RunProgressBanner: View {
         .background(Theme.redGradient)
         .clipShape(Capsule())
         .shadow(color: .black.opacity(0.35), radius: 12, y: 4)
+    }
+}
+
+/// Anel que vai se completando conforme a resposta é enviada, com os segundos que faltam no meio.
+private struct ProgressRing: View {
+    let progress: ReplyRunner.Progress
+
+    var body: some View {
+        TimelineView(.periodic(from: .now, by: 0.1)) { context in
+            let fraction = progress.fraction(at: context.date)
+            let remaining = progress.remaining(at: context.date)
+            ZStack {
+                Circle()
+                    .stroke(Color.white.opacity(0.25), lineWidth: 4)
+                Circle()
+                    .trim(from: 0, to: fraction)
+                    .stroke(Color.white, style: StrokeStyle(lineWidth: 4, lineCap: .round))
+                    .rotationEffect(.degrees(-90))
+                    .animation(.linear(duration: 0.1), value: fraction)
+                Text(remaining >= 1 ? "\(Int(remaining.rounded(.up)))s" : "…")
+                    .font(.system(size: 11, weight: .heavy, design: .rounded))
+                    .monospacedDigit()
+                    .foregroundStyle(.white)
+            }
+            .frame(width: 38, height: 38)
+        }
     }
 }

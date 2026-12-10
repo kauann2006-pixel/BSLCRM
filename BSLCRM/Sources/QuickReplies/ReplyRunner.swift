@@ -11,6 +11,34 @@ final class ReplyRunner: ObservableObject {
         var step: Int
         var total: Int
         var detail: String
+        /// Tempo estimado de cada passo (espera + digitando + envio), em segundos.
+        var estimates: [Double] = []
+        /// Quando o passo atual começou.
+        var stepStartedAt = Date()
+
+        private var totalEstimate: Double { max(estimates.reduce(0, +), 0.1) }
+
+        /// Segundos já "cumpridos": passos terminados + tempo no passo atual
+        /// (nunca passa de 95% do passo, para o anel não completar antes de enviar).
+        private func doneSeconds(at date: Date) -> Double {
+            guard !estimates.isEmpty else { return 0 }
+            let index = min(max(step - 1, 0), estimates.count - 1)
+            let finished = estimates.prefix(index).reduce(0, +)
+            let inStep = min(max(date.timeIntervalSince(stepStartedAt), 0), estimates[index] * 0.95)
+            return finished + inStep
+        }
+
+        /// Fração concluída (0…1) para o anel de progresso.
+        func fraction(at date: Date) -> Double {
+            guard !estimates.isEmpty else { return 0 }
+            return min(doneSeconds(at: date) / totalEstimate, 0.99)
+        }
+
+        /// Segundos que faltam (estimativa).
+        func remaining(at date: Date) -> Double {
+            guard !estimates.isEmpty else { return 0 }
+            return max(totalEstimate - doneSeconds(at: date), 0)
+        }
     }
 
     struct RunError: LocalizedError {
@@ -51,7 +79,8 @@ final class ReplyRunner: ObservableObject {
     /// Envia um único passo (usado pelo botão "Colar orçamento").
     func run(step: ReplyStep, title: String, on chat: ActiveChat) {
         start(title: title) { runner in
-            runner.progress = Progress(title: title, step: 1, total: 1, detail: step.kind.title)
+            runner.progress = Progress(title: title, step: 1, total: 1, detail: step.kind.title,
+                                       estimates: [runner.estimate(step)])
             try await runner.execute(step: step, chat: chat, depth: 0)
         }
     }
@@ -83,10 +112,36 @@ final class ReplyRunner: ObservableObject {
         for (index, step) in reply.steps.enumerated() {
             try Task.checkCancellation()
             if depth == 0 {
-                progress = Progress(title: reply.title, step: index + 1, total: reply.steps.count, detail: step.kind.title)
+                progress = Progress(title: reply.title, step: index + 1, total: reply.steps.count, detail: step.kind.title,
+                                    estimates: reply.steps.map { estimate($0) })
             }
             try await execute(step: step, chat: chat, depth: depth)
         }
+    }
+
+    /// Estimativa de duração de um passo, para o anel de progresso.
+    func estimate(_ step: ReplyStep, depth: Int = 0) -> Double {
+        var seconds = max(step.waitSeconds, 0) + max(step.typingSeconds, 0)
+        switch step.kind {
+        case .text, .pix, .contact:
+            seconds += 0.8
+        case .audio, .image, .video, .document:
+            let size = step.mediaFile.flatMap { file in
+                try? store?.mediaFileURL(file).resourceValues(forKeys: [.fileSizeKey]).fileSize
+            } ?? 0
+            seconds += 1.5 + Double(size) / 1_500_000
+        case .quoteImage:
+            seconds += 4
+        case .quoteProposal:
+            seconds += 2.5
+        case .runReply:
+            if depth < 4, let reply = store?.reply(id: step.replyId) {
+                seconds += reply.steps.reduce(0) { $0 + estimate($1, depth: depth + 1) }
+            }
+        default:
+            seconds += 0.4
+        }
+        return seconds
     }
 
     private func pause(_ seconds: Double) async throws {
