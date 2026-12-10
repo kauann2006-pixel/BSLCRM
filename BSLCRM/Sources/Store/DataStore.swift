@@ -6,7 +6,13 @@ import SwiftUI
 @MainActor
 final class DataStore: ObservableObject {
     @Published var data: AppData {
-        didSet { invalidateIndex(); scheduleSave() }
+        didSet {
+            // O índice só depende de quais cartões estão em quais colunas: anotação, nome,
+            // resposta rápida etc. não obrigam a recalcular os ~13 mil cartões.
+            let signature = Self.columnsSignature(data.columns)
+            if signature != indexSignature { indexSignature = signature; invalidateIndex() }
+            scheduleSave()
+        }
     }
 
     let baseURL: URL
@@ -14,6 +20,11 @@ final class DataStore: ObservableObject {
     private var dataURL: URL { baseURL.appendingPathComponent("data.json") }
     private var saveTask: Task<Void, Never>?
     private var cachedIndex: [String: [String]]? // chave da conversa → ids de coluna
+    private var indexSignature: [String] = []
+    /// id do cartão → chave (evita refazer a conta do número a cada mudança).
+    private var keyCache: [String: String] = [:]
+    /// Grava em segundo plano: a tela não trava enquanto os dados são salvos.
+    private let saveQueue = DispatchQueue(label: "bslcrm.save", qos: .utility)
 
     init() {
         let support = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
@@ -71,19 +82,34 @@ final class DataStore: ObservableObject {
     private func scheduleSave() {
         saveTask?.cancel()
         saveTask = Task { [weak self] in
-            try? await Task.sleep(nanoseconds: 600_000_000)
-            guard !Task.isCancelled else { return }
-            self?.saveNow()
+            try? await Task.sleep(nanoseconds: 1_000_000_000)
+            guard !Task.isCancelled, let self else { return }
+            let snapshot = self.data
+            let url = self.dataURL
+            self.saveQueue.async { Self.write(snapshot, to: url) }
         }
     }
 
+    /// Salva já (app indo para segundo plano, restauração). Espera a gravação terminar.
     func saveNow() {
+        saveTask?.cancel()
+        let snapshot = data
+        let url = dataURL
+        saveQueue.sync { Self.write(snapshot, to: url) }
+    }
+
+    nonisolated private static func write(_ data: AppData, to url: URL) {
         do {
             let encoded = try JSONEncoder.bsl.encode(data)
-            try encoded.write(to: dataURL, options: .atomic)
+            try encoded.write(to: url, options: .atomic)
         } catch {
             print("Falha ao salvar dados:", error)
         }
+    }
+
+    /// Resumo das colunas (id, quantidade, primeiro e último cartão): muda quando algum cartão entra ou sai.
+    private static func columnsSignature(_ columns: [KanbanColumn]) -> [String] {
+        columns.map { "\($0.id)|\($0.cards.count)|\($0.cards.first?.id ?? "")|\($0.cards.last?.id ?? "")" }
     }
 
     func mediaFileURL(_ name: String) -> URL { mediaURL.appendingPathComponent(name) }
@@ -119,6 +145,7 @@ final class DataStore: ObservableObject {
     /// Substitui tudo pelos dados importados (apagando a mídia antiga não usada).
     func replaceAll(with newData: AppData) {
         data = newData
+        invalidateIndex()
         saveNow()
         cleanUnusedMedia()
     }
@@ -139,7 +166,11 @@ final class DataStore: ObservableObject {
         if let cachedIndex { return cachedIndex }
         var built: [String: [String]] = [:]
         for column in data.columns {
-            for card in column.cards { built[card.key, default: []].append(column.id) }
+            for card in column.cards {
+                let key: String
+                if let cached = keyCache[card.id] { key = cached } else { key = card.key; keyCache[card.id] = key }
+                built[key, default: []].append(column.id)
+            }
         }
         cachedIndex = built
         return built

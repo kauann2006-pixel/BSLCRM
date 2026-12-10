@@ -534,6 +534,7 @@ struct NoteEditor: View {
     @EnvironmentObject private var store: DataStore
     let chat: ActiveChat
     @State private var text = ""
+    @State private var saveTask: Task<Void, Never>?
 
     var body: some View {
         VStack(alignment: .leading, spacing: sz(10)) {
@@ -548,6 +549,18 @@ struct NoteEditor: View {
         .padding(sz(16))
         .background(Theme.panel)
         .onAppear { text = store.note(forKeys: chat.keys)?.text ?? "" }
-        .onChange(of: text) { value in store.setNote(value, for: chat) }
+        // Salva 0,8 s depois de parar de digitar (e ao fechar), não a cada letra.
+        .onChange(of: text) { value in
+            saveTask?.cancel()
+            saveTask = Task { @MainActor in
+                try? await Task.sleep(nanoseconds: 800_000_000)
+                guard !Task.isCancelled else { return }
+                store.setNote(value, for: chat)
+            }
+        }
+        .onDisappear {
+            saveTask?.cancel()
+            if text != (store.note(forKeys: chat.keys)?.text ?? "") { store.setNote(text, for: chat) }
+        }
     }
 }

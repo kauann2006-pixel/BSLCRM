@@ -1,11 +1,9 @@
 import SwiftUI
 
+/// A raiz só observa a navegação: dados, WhatsApp e avisos são observados pelas telas que usam,
+/// para uma mudança pequena não redesenhar o app inteiro.
 struct RootView: View {
     @EnvironmentObject private var navigation: AppNavigation
-    @EnvironmentObject private var toasts: ToastCenter
-    @EnvironmentObject private var quote: QuoteController
-    @EnvironmentObject private var store: DataStore
-    @EnvironmentObject private var whatsapp: WhatsAppController
 
     /// Menu da esquerda: escondido; aparece ao passar o mouse na borda esquerda
     /// (ou tocando na borda, sem mouse) e some quando o ponteiro sai.
@@ -78,29 +76,13 @@ struct RootView: View {
         .dynamicTypeSize(Self.typeSize(for: uiScale))
         .animation(.easeOut(duration: 0.18), value: sidebarVisible)
         .background(Theme.background.ignoresSafeArea())
-        .overlay(alignment: .bottom) {
-            if let toast = toasts.current {
-                ToastView(toast: toast)
-                    .padding(.bottom, sz(28))
-                    .transition(.move(edge: .bottom).combined(with: .opacity))
-            }
-        }
-        .animation(.spring(response: 0.35, dampingFraction: 0.85), value: toasts.current)
-        .onAppear {
-            ReplyRunner.shared.configure(whatsapp: whatsapp, store: store, quote: quote, toasts: toasts)
-            CRMSync.attach(store: store, whatsapp: whatsapp, toasts: toasts)
-        }
+        .overlay(alignment: .bottom) { ToastOverlay() }
+        .background { AppBootstrap() }
         .task {
             offerRestore = await BSLBackup.shouldOffer(restoredId: restoredId, dismissedId: dismissedId)
         }
         .sheet(isPresented: $offerRestore) {
             RestoreBackupView()
-        }
-        .onChange(of: quote.notice) { notice in
-            if let notice {
-                toasts.show(notice)
-                quote.notice = nil
-            }
         }
     }
 
@@ -145,6 +127,44 @@ struct RootView: View {
             guard !Task.isCancelled else { return }
             hideSidebar()
         }
+    }
+}
+
+/// Avisos na parte de baixo da tela (só esta parte observa os avisos).
+private struct ToastOverlay: View {
+    @EnvironmentObject private var toasts: ToastCenter
+
+    var body: some View {
+        ZStack {
+            if let toast = toasts.current {
+                ToastView(toast: toast)
+                    .padding(.bottom, sz(28))
+                    .transition(.move(edge: .bottom).combined(with: .opacity))
+            }
+        }
+        .animation(.spring(response: 0.35, dampingFraction: 0.85), value: toasts.current)
+    }
+}
+
+/// Liga as peças do app na abertura e repassa os avisos do Orçamento. Não desenha nada.
+private struct AppBootstrap: View {
+    @EnvironmentObject private var toasts: ToastCenter
+    @EnvironmentObject private var quote: QuoteController
+    @EnvironmentObject private var store: DataStore
+    @EnvironmentObject private var whatsapp: WhatsAppController
+
+    var body: some View {
+        Color.clear
+            .onAppear {
+                ReplyRunner.shared.configure(whatsapp: whatsapp, store: store, quote: quote, toasts: toasts)
+                CRMSync.attach(store: store, whatsapp: whatsapp, toasts: toasts)
+            }
+            .onChange(of: quote.notice) { notice in
+                if let notice {
+                    toasts.show(notice)
+                    quote.notice = nil
+                }
+            }
     }
 }
 
