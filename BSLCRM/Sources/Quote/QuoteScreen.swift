@@ -39,10 +39,8 @@ struct QuoteScreen: View {
             .background(Theme.panel)
             .overlay(alignment: .bottom) { Rectangle().fill(Theme.line).frame(height: sz(1)) }
 
-            WebViewHost(webView: quote.webView)
+            WebViewHost(webView: quote.webView, zoom: pagesZoom)
         }
-        .onAppear { quote.webView.pageZoom = CGFloat(pagesZoom) }
-        .onChange(of: pagesZoom) { quote.webView.pageZoom = CGFloat($0) }
     }
 
     private var statusLine: String {

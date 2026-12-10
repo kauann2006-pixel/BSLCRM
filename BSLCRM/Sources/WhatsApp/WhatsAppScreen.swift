@@ -10,7 +10,7 @@ struct WhatsAppScreen: View {
     var body: some View {
         HStack(spacing: 0) {
             ZStack(alignment: .top) {
-                WebViewHost(webView: whatsapp.webView)
+                WebViewHost(webView: whatsapp.webView, zoom: whatsapp.zoom)
                 if whatsapp.isLoading {
                     ProgressView("Abrindo o WhatsApp…")
                         .tint(Theme.red)

@@ -22,7 +22,6 @@ final class WhatsAppController: NSObject, ObservableObject {
             if !Self.zoomRange.contains(zoom) {
                 zoom = min(max(zoom, Self.zoomRange.lowerBound), Self.zoomRange.upperBound)
             }
-            webView.pageZoom = CGFloat(zoom)
             UserDefaults.standard.set(zoom, forKey: Self.zoomKey)
         }
     }
@@ -62,7 +61,6 @@ final class WhatsAppController: NSObject, ObservableObject {
         web.backgroundColor = UIColor(Theme.background)
         if #available(iOS 16.4, *) { web.isInspectable = true }
         let savedZoom = UserDefaults.standard.object(forKey: Self.zoomKey) as? Double ?? Self.defaultZoom
-        web.pageZoom = CGFloat(savedZoom)
         webView = web
         zoom = savedZoom
         super.init()

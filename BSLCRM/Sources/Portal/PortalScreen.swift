@@ -86,7 +86,7 @@ struct PortalScreen: View {
 
     var body: some View {
         ZStack(alignment: .bottomLeading) {
-            WebViewHost(webView: portal.webView)
+            WebViewHost(webView: portal.webView, zoom: pagesZoom)
             if portal.isLoading {
                 ProgressView()
                     .tint(Theme.red)
@@ -110,10 +110,8 @@ struct PortalScreen: View {
             .padding(sz(16))
         }
         .onAppear {
-            portal.webView.pageZoom = CGFloat(pagesZoom)
             portal.startIfNeeded()
         }
-        .onChange(of: pagesZoom) { portal.webView.pageZoom = CGFloat($0) }
     }
 
     private func control(_ symbol: String, enabled: Bool, action: @escaping () -> Void) -> some View {
