@@ -1,11 +1,14 @@
 import SwiftUI
 import WebKit
 
-/// Aba "Cadastro": portal DF-e da SVRS (Consulta Cadastro de Contribuintes — CCC).
-/// Usa login gov.br; a sessão fica salva no iPad como no Safari.
+/// Site embutido numa aba (Cadastro: portal DF-e da SVRS; Pedidos: pedido.bsllight.com.br).
+/// Logins ficam salvos no iPad como no Safari.
 @MainActor
 final class PortalController: NSObject, ObservableObject, WKNavigationDelegate, WKUIDelegate {
-    static let homeURL = URL(string: "https://dfe-portal.svrs.rs.gov.br/Nfe/Ccc")!
+    static let cccURL = URL(string: "https://dfe-portal.svrs.rs.gov.br/Nfe/Ccc")!
+    static let pedidosURL = URL(string: "https://pedido.bsllight.com.br/")!
+
+    let homeURL: URL
 
     @Published private(set) var isLoading = true
     @Published private(set) var canGoBack = false
@@ -13,7 +16,8 @@ final class PortalController: NSObject, ObservableObject, WKNavigationDelegate, 
     let webView: WKWebView
     private var started = false
 
-    override init() {
+    init(homeURL: URL) {
+        self.homeURL = homeURL
         let configuration = WKWebViewConfiguration()
         configuration.websiteDataStore = .default()
         configuration.defaultWebpagePreferences.preferredContentMode = .desktop
@@ -31,10 +35,10 @@ final class PortalController: NSObject, ObservableObject, WKNavigationDelegate, 
     func startIfNeeded() {
         guard !started else { return }
         started = true
-        webView.load(URLRequest(url: Self.homeURL))
+        webView.load(URLRequest(url: homeURL))
     }
 
-    func home() { webView.load(URLRequest(url: Self.homeURL)) }
+    func home() { webView.load(URLRequest(url: homeURL)) }
     func reload() {
         if webView.url == nil { home() } else { webView.reload() }
     }
@@ -77,7 +81,7 @@ final class PortalController: NSObject, ObservableObject, WKNavigationDelegate, 
 }
 
 struct PortalScreen: View {
-    @EnvironmentObject private var portal: PortalController
+    @ObservedObject var portal: PortalController
 
     var body: some View {
         ZStack(alignment: .bottomLeading) {

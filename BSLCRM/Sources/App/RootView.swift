@@ -13,8 +13,10 @@ struct RootView: View {
     @State private var revealedByTouch = false
     @State private var hideTask: Task<Void, Never>?
     @State private var offerRestore = false
-    /// A aba Cadastro só é criada na primeira visita e depois fica carregada.
-    @State private var portalOpened = false
+    /// Abas com sites (Cadastro, Pedidos): carregam na primeira visita e depois ficam abertas.
+    @StateObject private var cccPortal = PortalController(homeURL: PortalController.cccURL)
+    @StateObject private var ordersPortal = PortalController(homeURL: PortalController.pedidosURL)
+    @State private var openedSites: Set<AppSection> = []
     @AppStorage("bsl.restoredBackupId") private var restoredId = ""
     @AppStorage("bsl.dismissedBackupId") private var dismissedId = ""
 
@@ -29,12 +31,8 @@ struct RootView: View {
                 QuoteScreen()
                     .opacity(navigation.section == .quote ? 1 : 0)
                     .allowsHitTesting(navigation.section == .quote)
-                if portalOpened || navigation.section == .portal {
-                    PortalScreen()
-                        .opacity(navigation.section == .portal ? 1 : 0)
-                        .allowsHitTesting(navigation.section == .portal)
-                        .onAppear { portalOpened = true }
-                }
+                siteTab(.portal, controller: cccPortal)
+                siteTab(.orders, controller: ordersPortal)
 
                 switch navigation.section {
                 case .kanban: KanbanView().transition(.opacity)
@@ -95,6 +93,16 @@ struct RootView: View {
                 toasts.show(notice)
                 quote.notice = nil
             }
+        }
+    }
+
+    @ViewBuilder
+    private func siteTab(_ section: AppSection, controller: PortalController) -> some View {
+        if openedSites.contains(section) || navigation.section == section {
+            PortalScreen(portal: controller)
+                .opacity(navigation.section == section ? 1 : 0)
+                .allowsHitTesting(navigation.section == section)
+                .onAppear { openedSites.insert(section) }
         }
     }
 
