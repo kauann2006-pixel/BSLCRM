@@ -267,7 +267,7 @@ struct ReportsScreen: View {
             return "\(Int((Double(closed) / Double(newLeads) * 100).rounded()))%"
         }
 
-        init(events all: [CRMEvent], range: Range<Date>, columns: [KanbanColumn], quotes: [String: QuoteInfo],
+        init(events all: [CRMEvent], range: Range<Date>, columns: [KanbanColumn], quotes savedQuotes: [String: QuoteInfo],
              byHour: Bool) {
             self.byHour = byHour
             let events = all.filter { range.contains($0.at) }
@@ -303,11 +303,11 @@ struct ReportsScreen: View {
                 }
             }
             newLeads = leadKeys.count
-            quotes = quoteKeys.count
+            self.quotes = quoteKeys.count
             closed = closedKeys.count
             lost = lostKeys.count
             quotedValue = quotedByKey.values.reduce(0, +)
-            closedValue = closedKeys.reduce(0) { $0 + (quotes[$1]?.value ?? 0) }
+            closedValue = closedKeys.reduce(0) { $0 + (savedQuotes[$1]?.value ?? 0) }
 
             topReplies = replyCounts.sorted { $0.value > $1.value }.prefix(10).map { Row(label: $0.key, count: $0.value) }
             entriesByColumn = columns.compactMap { column in
