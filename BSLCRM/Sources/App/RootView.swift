@@ -1,9 +1,13 @@
 import SwiftUI
+import UIKit
 
 /// A raiz só observa a navegação: dados, WhatsApp e avisos são observados pelas telas que usam,
 /// para uma mudança pequena não redesenhar o app inteiro.
 struct RootView: View {
     @EnvironmentObject private var navigation: AppNavigation
+    @Environment(\.scenePhase) private var scenePhase
+    /// Some da aba Cadastro/Pedidos há mais de 5 min: o site é descarregado para liberar memória.
+    @State private var unloadTask: Task<Void, Never>?
 
     /// Menu da esquerda: escondido; aparece ao passar o mouse na borda esquerda
     /// (ou tocando na borda, sem mouse) e some quando o ponteiro sai.
@@ -84,6 +88,27 @@ struct RootView: View {
         .sheet(isPresented: $offerRestore) {
             RestoreBackupView()
         }
+        .onChange(of: navigation.section) { section in
+            unloadTask?.cancel()
+            guard section != .portal && section != .orders, !openedSites.isEmpty else { return }
+            unloadTask = Task { @MainActor in
+                try? await Task.sleep(nanoseconds: 300_000_000_000)
+                guard !Task.isCancelled else { return }
+                unloadHiddenSites()
+            }
+        }
+        .onChange(of: scenePhase) { phase in
+            if phase == .background { unloadHiddenSites() }
+        }
+        .onReceive(NotificationCenter.default.publisher(for: UIApplication.didReceiveMemoryWarningNotification)) { _ in
+            unloadHiddenSites()
+        }
+    }
+
+    /// Descarrega os sites que não estão na tela (o login fica salvo; abrem de novo na próxima visita).
+    private func unloadHiddenSites() {
+        if navigation.section != .portal { cccPortal.unload(); openedSites.remove(.portal) }
+        if navigation.section != .orders { ordersPortal.unload(); openedSites.remove(.orders) }
     }
 
     @ViewBuilder
@@ -148,6 +173,8 @@ private struct ToastOverlay: View {
 
 /// Liga as peças do app na abertura e repassa os avisos do Orçamento. Não desenha nada.
 private struct AppBootstrap: View {
+    @Environment(\.scenePhase) private var scenePhase
+    @EnvironmentObject private var videos: VideoLibrary
     @EnvironmentObject private var toasts: ToastCenter
     @EnvironmentObject private var quote: QuoteController
     @EnvironmentObject private var store: DataStore
@@ -164,6 +191,16 @@ private struct AppBootstrap: View {
                     toasts.show(notice)
                     quote.notice = nil
                 }
+            }
+            // Fora da tela: para mídia tocando e solta as miniaturas da memória.
+            .onChange(of: scenePhase) { phase in
+                if phase == .background {
+                    whatsapp.pauseMedia()
+                    videos.releaseMemory()
+                }
+            }
+            .onReceive(NotificationCenter.default.publisher(for: UIApplication.didReceiveMemoryWarningNotification)) { _ in
+                videos.releaseMemory()
             }
     }
 }

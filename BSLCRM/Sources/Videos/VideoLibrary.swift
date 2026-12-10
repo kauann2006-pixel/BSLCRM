@@ -42,7 +42,15 @@ final class VideoLibrary: ObservableObject {
 
     let root: URL
     private let thumbsURL: URL
-    private var thumbCache: [String: UIImage] = [:]
+    /// Miniaturas na memória: o sistema descarta sozinho quando o iPad precisa de memória.
+    private let thumbCache: NSCache<NSString, UIImage> = {
+        let cache = NSCache<NSString, UIImage>()
+        cache.countLimit = 120
+        return cache
+    }()
+
+    /// Esvazia as miniaturas da memória (continuam salvas no disco).
+    func releaseMemory() { thumbCache.removeAllObjects() }
 
     init() {
         let documents = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0]
@@ -168,7 +176,7 @@ final class VideoLibrary: ObservableObject {
 
     func delete(_ item: Item) {
         try? FileManager.default.removeItem(at: item.url)
-        thumbCache[item.id] = nil
+        thumbCache.removeObject(forKey: item.id as NSString)
         refresh()
     }
 
@@ -184,10 +192,10 @@ final class VideoLibrary: ObservableObject {
 
     // MARK: Miniaturas
 
-    func cachedThumbnail(for item: Item) -> UIImage? { thumbCache[item.id] }
+    func cachedThumbnail(for item: Item) -> UIImage? { thumbCache.object(forKey: item.id as NSString) }
 
     func thumbnail(for item: Item) async -> UIImage? {
-        if let cached = thumbCache[item.id] { return cached }
+        if let cached = thumbCache.object(forKey: item.id as NSString) { return cached }
         let file = thumbsURL.appendingPathComponent(Self.thumbKey(item) + ".jpg")
         let image: UIImage? = await Task.detached(priority: .utility) {
             if let data = try? Data(contentsOf: file), let image = UIImage(data: data) { return image }
@@ -195,7 +203,7 @@ final class VideoLibrary: ObservableObject {
             try? made.jpegData(compressionQuality: 0.8)?.write(to: file)
             return made
         }.value
-        if let image { thumbCache[item.id] = image }
+        if let image { thumbCache.setObject(image, forKey: item.id as NSString) }
         return image
     }
 

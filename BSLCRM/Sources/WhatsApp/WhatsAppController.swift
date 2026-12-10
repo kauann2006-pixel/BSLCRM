@@ -79,6 +79,11 @@ final class WhatsAppController: NSObject, ObservableObject {
         }
     }
 
+    /// Para áudios e vídeos tocando na página (ao sair do app).
+    func pauseMedia() {
+        webView.evaluateJavaScript("document.querySelectorAll('audio,video').forEach(m => { try { m.pause() } catch (e) {} })")
+    }
+
     func reload() {
         isReady = false
         activeChat = nil

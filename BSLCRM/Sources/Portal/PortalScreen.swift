@@ -38,6 +38,14 @@ final class PortalController: NSObject, ObservableObject, WKNavigationDelegate, 
         webView.load(URLRequest(url: homeURL))
     }
 
+    /// Libera a memória do site (ele volta a carregar quando a aba for aberta de novo; o login fica salvo).
+    func unload() {
+        guard started else { return }
+        started = false
+        webView.stopLoading()
+        webView.load(URLRequest(url: URL(string: "about:blank")!))
+    }
+
     func home() { webView.load(URLRequest(url: homeURL)) }
     func reload() {
         if webView.url == nil { home() } else { webView.reload() }
@@ -76,6 +84,7 @@ final class PortalController: NSObject, ObservableObject, WKNavigationDelegate, 
     }
 
     func webViewWebContentProcessDidTerminate(_ webView: WKWebView) {
+        guard started else { return }
         reload()
     }
 }
