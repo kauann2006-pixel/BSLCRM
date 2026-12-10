@@ -7,6 +7,14 @@ import WebKit
 final class PortalController: NSObject, ObservableObject, WKNavigationDelegate, WKUIDelegate {
     static let cccURL = URL(string: "https://dfe-portal.svrs.rs.gov.br/Nfe/Ccc")!
     static let pedidosURL = URL(string: "https://pedido.bsllight.com.br/")!
+    /// Abas de sites do app (uma de cada, durante toda a vida do app).
+    static let ccc = PortalController(homeURL: cccURL)
+    static let orders = PortalController(homeURL: pedidosURL)
+
+    /// CNPJ a preencher quando a página terminar de carregar.
+    private var pendingCNPJ: String?
+    /// Resultado do preenchimento: true = achou o campo e preencheu.
+    var onFill: ((Bool) -> Void)?
 
     let homeURL: URL
 
@@ -64,6 +72,45 @@ final class PortalController: NSObject, ObservableObject, WKNavigationDelegate, 
     func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
         isLoading = false
         refresh()
+        if pendingCNPJ != nil { tryFillPending() }
+    }
+
+    /// Preenche o CNPJ no campo da página (procura um campo de CNPJ/documento visível).
+    /// Se a página ainda está carregando, preenche quando terminar.
+    func fill(cnpj: String) {
+        pendingCNPJ = cnpj
+        startIfNeeded()
+        if !webView.isLoading { tryFillPending() }
+    }
+
+    private func tryFillPending() {
+        guard let cnpj = pendingCNPJ else { return }
+        let script = """
+        const value = cnpjValue;
+        const inputs = Array.from(document.querySelectorAll('input'))
+          .filter(el => el.type !== 'hidden' && el.offsetParent !== null && !el.disabled && !el.readOnly);
+        const score = el => {
+          const text = [el.id, el.name, el.placeholder, el.getAttribute('aria-label'), el.title]
+            .join(' ').toLowerCase();
+          if (/cnpj/.test(text)) return 3;
+          if (/documento|cpf.?cnpj|inscri/.test(text)) return 1;
+          return 0;
+        };
+        const best = inputs.map(el => [score(el), el]).filter(p => p[0] > 0).sort((a, b) => b[0] - a[0])[0];
+        if (!best) return false;
+        const el = best[1];
+        const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set;
+        el.focus();
+        setter.call(el, value);
+        el.dispatchEvent(new Event('input', { bubbles: true }));
+        el.dispatchEvent(new Event('change', { bubbles: true }));
+        return true;
+        """
+        Task { @MainActor in
+            let filled = (try? await webView.runAsyncJavaScript(script, arguments: ["cnpjValue": cnpj]) as? Bool) ?? false
+            pendingCNPJ = nil
+            onFill?(filled)
+        }
     }
 
     func webView(_ webView: WKWebView, didFail navigation: WKNavigation!, withError error: Error) {

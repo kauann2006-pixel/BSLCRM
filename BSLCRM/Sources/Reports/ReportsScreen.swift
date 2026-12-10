@@ -41,7 +41,8 @@ struct ReportsScreen: View {
     }
 
     var body: some View {
-        let stats = Stats(events: log.events, range: period.range(), columns: store.data.columns, byHour: period == .today)
+        let stats = Stats(events: log.events, range: period.range(), columns: store.data.columns, quotes: store.data.quotes ?? [:],
+                          byHour: period == .today)
         VStack(spacing: 0) {
             header
             ScrollView {
@@ -125,6 +126,10 @@ struct ReportsScreen: View {
             tile("Perdidos", value: stats.lost, symbol: "xmark.circle")
             tile("Taxa de fechamento", text: stats.closeRate, symbol: "percent",
                  hint: "fechados ÷ leads novos")
+            tile("Valor orçado", text: Money.format(stats.quotedValue), symbol: "brazilianrealsign.circle",
+                 hint: "soma dos orçamentos enviados")
+            tile("Valor fechado", text: Money.format(stats.closedValue), symbol: "brazilianrealsign.circle.fill",
+                 hint: "orçamentos de quem foi para Fechado")
             tile("Respostas enviadas", value: stats.replies, symbol: "bolt.fill")
             tile("Vídeos enviados", value: stats.videos, symbol: "play.rectangle.fill")
             tile("Contatos salvos", value: stats.contactsSaved, symbol: "person.crop.circle.badge.checkmark")
@@ -251,6 +256,7 @@ struct ReportsScreen: View {
         let byHour: Bool
         var newLeads = 0, quotes = 0, closed = 0, lost = 0
         var replies = 0, videos = 0, contactsSaved = 0
+        var quotedValue = 0.0, closedValue = 0.0
         var leadBuckets: [Bucket] = []
         var topReplies: [Row] = []
         var entriesByColumn: [Row] = []
@@ -261,7 +267,8 @@ struct ReportsScreen: View {
             return "\(Int((Double(closed) / Double(newLeads) * 100).rounded()))%"
         }
 
-        init(events all: [CRMEvent], range: Range<Date>, columns: [KanbanColumn], byHour: Bool) {
+        init(events all: [CRMEvent], range: Range<Date>, columns: [KanbanColumn], quotes: [String: QuoteInfo],
+             byHour: Bool) {
             self.byHour = byHour
             let events = all.filter { range.contains($0.at) }
             let quoteColumn = FunnelStage.quote.columnId(in: columns)
@@ -271,6 +278,7 @@ struct ReportsScreen: View {
             var leadKeys = Set<String>(), quoteKeys = Set<String>(), closedKeys = Set<String>(), lostKeys = Set<String>()
             var replyCounts: [String: Int] = [:], columnCounts: [String: Int] = [:], segmentCounts: [String: Int] = [:]
             var leadTimes: [Date] = []
+            var quotedByKey: [String: Double] = [:]
             for event in events {
                 switch event.kind {
                 case .entered:
@@ -281,7 +289,9 @@ struct ReportsScreen: View {
                         if id == lostColumn { lostKeys.insert(event.key) }
                         columnCounts[id, default: 0] += 1
                     }
-                case .quote, .proposal: quoteKeys.insert(event.key)
+                case .quote, .proposal:
+                    quoteKeys.insert(event.key)
+                    if let value = event.value, value > 0 { quotedByKey[event.key] = value }
                 case .reply:
                     replies += 1
                     replyCounts[event.title ?? "Sem título", default: 0] += 1
@@ -296,6 +306,8 @@ struct ReportsScreen: View {
             quotes = quoteKeys.count
             closed = closedKeys.count
             lost = lostKeys.count
+            quotedValue = quotedByKey.values.reduce(0, +)
+            closedValue = closedKeys.reduce(0) { $0 + (quotes[$1]?.value ?? 0) }
 
             topReplies = replyCounts.sorted { $0.value > $1.value }.prefix(10).map { Row(label: $0.key, count: $0.value) }
             entriesByColumn = columns.compactMap { column in

@@ -74,8 +74,6 @@ final class ReplyRunner: ObservableObject {
         start(title: reply.title, onSuccess: {
             let log = EventLog.shared
             log.record(.reply, chat: chat, title: reply.title)
-            if reply.steps.contains(where: { $0.kind == .quoteImage }) { log.record(.quote, chat: chat) }
-            if reply.steps.contains(where: { $0.kind == .quoteProposal }) { log.record(.proposal, chat: chat) }
         }) { runner in
             try await runner.execute(reply: reply, chat: chat, depth: 0)
         }
@@ -83,13 +81,7 @@ final class ReplyRunner: ObservableObject {
 
     /// Envia um único passo (usado pelo botão "Colar orçamento").
     func run(step: ReplyStep, title: String, on chat: ActiveChat) {
-        start(title: title, onSuccess: {
-            switch step.kind {
-            case .quoteImage: EventLog.shared.record(.quote, chat: chat)
-            case .quoteProposal: EventLog.shared.record(.proposal, chat: chat)
-            default: break
-            }
-        }) { runner in
+        start(title: title) { runner in
             runner.progress = Progress(title: title, step: 1, total: 1, detail: step.kind.title,
                                        estimates: [runner.estimate(step)])
             try await runner.execute(step: step, chat: chat, depth: 0)
@@ -221,6 +213,7 @@ final class ReplyRunner: ObservableObject {
             let output = try await quote.renderCurrentQuoteImage()
             try await whatsapp.sendFile(chatId: chatId, data: output.data, mime: output.mime, kind: "image",
                                         caption: text, typingSeconds: step.typingSeconds)
+            await recordQuoteSent(.quote, chat: chat)
 
         case .quoteProposal:
             guard let proposal = quote?.lastProposal else {
@@ -228,6 +221,7 @@ final class ReplyRunner: ObservableObject {
             }
             try await whatsapp.sendFile(chatId: chatId, data: proposal.data, mime: proposal.mime, kind: "document",
                                         caption: text, filename: proposal.fileName, typingSeconds: step.typingSeconds)
+            await recordQuoteSent(.proposal, chat: chat)
 
         case .addToColumn:
             if let column = step.columnId { store.add(chat: chat, toColumn: column) }
@@ -253,6 +247,13 @@ final class ReplyRunner: ObservableObject {
                 try await execute(reply: reply, chat: chat, depth: depth + 1)
             }
         }
+    }
+
+    /// Guarda no cliente o valor, o modelo e a medida do orçamento que acabou de sair.
+    private func recordQuoteSent(_ kind: CRMEvent.Kind, chat: ActiveChat) async {
+        let info = await quote?.currentSummary()
+        if let info { store?.setQuote(info, for: chat) }
+        EventLog.shared.record(kind, chat: chat, title: info?.model, value: info?.value)
     }
 
     /// Variáveis aceitas no texto: #primeiroNome, #nome, #numero.

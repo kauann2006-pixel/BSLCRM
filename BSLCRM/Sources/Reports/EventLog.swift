@@ -24,6 +24,8 @@ struct CRMEvent: Codable, Hashable {
     var newLead: Bool?
     /// Título da resposta, nome do vídeo ou segmento.
     var title: String?
+    /// Valor do orçamento enviado (R$).
+    var value: Double?
 }
 
 /// Histórico de eventos, só neste iPad: Application Support/BSLCRM/eventos.jsonl (uma linha por evento).
@@ -63,8 +65,9 @@ final class EventLog: ObservableObject {
         }
     }
 
-    func record(_ kind: CRMEvent.Kind, chat: ActiveChat, title: String? = nil) {
-        record(CRMEvent(at: Date(), kind: kind, key: chat.keys.first ?? chat.storageId, name: chat.name, title: title))
+    func record(_ kind: CRMEvent.Kind, chat: ActiveChat, title: String? = nil, value: Double? = nil) {
+        record(CRMEvent(at: Date(), kind: kind, key: chat.keys.first ?? chat.storageId, name: chat.name,
+                        title: title, value: value))
     }
 }
 

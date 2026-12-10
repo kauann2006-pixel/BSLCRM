@@ -1,6 +1,7 @@
 import Foundation
 import WebKit
 import SwiftUI
+import Combine
 
 /// Mantém o WhatsApp Web aberto (uma única WKWebView durante toda a vida do app)
 /// e oferece as funções do bridge.js para o resto do app.
@@ -33,6 +34,20 @@ final class WhatsAppController: NSObject, ObservableObject {
     func zoomOut() { zoom = (zoom * 20 - 1).rounded() / 20 }
 
     let webView: WKWebView
+
+    /// Mensagem nova numa conversa (enviada ou recebida).
+    struct MessageEvent {
+        let chatId: String
+        let fromMe: Bool
+        let kind: String
+    }
+    let messages = PassthroughSubject<MessageEvent, Never>()
+    /// Mensagem recebida de alguém que não está nos contatos.
+    struct NewLead {
+        let chat: ActiveChat
+        let pushname: String
+    }
+    let newLeads = PassthroughSubject<NewLead, Never>()
 
     /// Safari do macOS: o WhatsApp Web só abre a versão completa para navegadores de computador.
     static let desktopUserAgent = "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.1 Safari/605.1.15"
@@ -194,6 +209,40 @@ final class WhatsAppController: NSObject, ObservableObject {
         try await call("saveContact", args)
     }
 
+    /// Mensagem da conversa (para áudios e CNPJ).
+    struct ChatMessage: Identifiable, Hashable {
+        let id: String
+        let fromMe: Bool
+        let type: String
+        let text: String
+        let date: Date
+        let duration: Double
+        var isAudio: Bool { type == "ptt" || type == "audio" }
+    }
+
+    func recentMessages(chatId: String, count: Int = 40) async throws -> [ChatMessage] {
+        let raw = try await call("recentMessages", ["chatId": chatId, "count": count]) as? [[String: Any]] ?? []
+        return raw.compactMap { item in
+            guard let id = item["id"] as? String else { return nil }
+            return ChatMessage(id: id, fromMe: item["fromMe"] as? Bool ?? false, type: item["type"] as? String ?? "",
+                               text: item["text"] as? String ?? "",
+                               date: Date(timeIntervalSince1970: (item["t"] as? Double) ?? 0),
+                               duration: (item["duration"] as? Double) ?? 0)
+        }
+    }
+
+    func downloadMedia(messageId: String) async throws -> (data: Data, mime: String) {
+        guard let item = try await call("downloadMedia", ["msgId": messageId]) as? [String: Any],
+              let base64 = item["base64"] as? String, let data = Data(base64Encoded: base64), !data.isEmpty else {
+            throw BridgeError(message: "Não consegui baixar o áudio.")
+        }
+        return (data, item["mime"] as? String ?? "audio/ogg")
+    }
+
+    func isMyContact(chatId: String) async -> Bool {
+        (try? await call("isMyContact", ["chatId": chatId]) as? Bool) ?? false
+    }
+
     // MARK: - Eventos
 
     fileprivate func handle(message: Any) {
@@ -208,21 +257,35 @@ final class WhatsAppController: NSObject, ObservableObject {
             if !isAuthenticated { activeChat = nil }
         case "activeChat":
             updateActiveChat(from: body["chat"])
+        case "message":
+            if let chatId = body["chatId"] as? String {
+                messages.send(MessageEvent(chatId: chatId, fromMe: body["fromMe"] as? Bool ?? false,
+                                           kind: body["kind"] as? String ?? ""))
+            }
+        case "newLead":
+            if let chat = Self.chat(from: body["chat"]), !chat.isGroup {
+                newLeads.send(NewLead(chat: chat, pushname: body["pushname"] as? String ?? ""))
+            }
         default:
             break
         }
     }
 
+    private static func chat(from value: Any?) -> ActiveChat? {
+        guard let dict = value as? [String: Any], let id = dict["id"] as? String else { return nil }
+        return ActiveChat(id: id,
+                          phone: dict["phone"] as? String,
+                          lid: dict["lid"] as? String,
+                          name: (dict["name"] as? String) ?? "",
+                          isGroup: (dict["isGroup"] as? Bool) ?? false)
+    }
+
     private func updateActiveChat(from value: Any?) {
-        guard let dict = value as? [String: Any], let id = dict["id"] as? String else {
+        guard let chat = Self.chat(from: value) else {
             activeChat = nil
             return
         }
-        activeChat = ActiveChat(id: id,
-                                phone: dict["phone"] as? String,
-                                lid: dict["lid"] as? String,
-                                name: (dict["name"] as? String) ?? "",
-                                isGroup: (dict["isGroup"] as? Bool) ?? false)
+        activeChat = chat
         isAuthenticated = true
     }
 }

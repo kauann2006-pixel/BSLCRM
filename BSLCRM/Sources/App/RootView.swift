@@ -16,8 +16,8 @@ struct RootView: View {
     @State private var hideTask: Task<Void, Never>?
     @State private var offerRestore = false
     /// Abas com sites (Cadastro, Pedidos): carregam na primeira visita e depois ficam abertas.
-    @StateObject private var cccPortal = PortalController(homeURL: PortalController.cccURL)
-    @StateObject private var ordersPortal = PortalController(homeURL: PortalController.pedidosURL)
+    private let cccPortal = PortalController.ccc
+    private let ordersPortal = PortalController.orders
     @State private var openedSites: Set<AppSection> = []
     /// Tamanho do app (Ajustes → Tamanho): muda a escala e redesenha as telas.
     @AppStorage(UIScale.key) private var uiScale = 1.0
@@ -185,6 +185,9 @@ private struct AppBootstrap: View {
             .onAppear {
                 ReplyRunner.shared.configure(whatsapp: whatsapp, store: store, quote: quote, toasts: toasts)
                 CRMSync.attach(store: store, whatsapp: whatsapp, toasts: toasts)
+                ContactAutoSaver.shared.attach(store: store, whatsapp: whatsapp)
+                ChatInsights.shared.attach(whatsapp)
+                scheduleBackup()
             }
             .onChange(of: quote.notice) { notice in
                 if let notice {
@@ -198,10 +201,19 @@ private struct AppBootstrap: View {
                     whatsapp.pauseMedia()
                     videos.releaseMemory()
                 }
+                if phase == .active { scheduleBackup() }
             }
             .onReceive(NotificationCenter.default.publisher(for: UIApplication.didReceiveMemoryWarningNotification)) { _ in
                 videos.releaseMemory()
             }
+    }
+
+    /// Backup automático do dia, 20 s depois de abrir (para não pesar na abertura).
+    private func scheduleBackup() {
+        Task { @MainActor in
+            try? await Task.sleep(nanoseconds: 20_000_000_000)
+            AutoBackup.shared.runIfDue(store: store)
+        }
     }
 }
 

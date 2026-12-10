@@ -30,6 +30,7 @@ struct QuickReplyPanel: View {
             header
             if let chat = whatsapp.activeChat {
                 chatCard(chat)
+                ChatToolsRow()
             }
             searchRow
             filterChips

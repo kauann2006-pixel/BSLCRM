@@ -60,11 +60,34 @@
       try { WPP.on("conn.authenticated", () => post({ type: "auth", authenticated: true })); } catch (_) {}
       try { WPP.on("conn.logout", () => post({ type: "auth", authenticated: false })); } catch (_) {}
       try { WPP.on("conn.main_ready", () => { post({ type: "auth", authenticated: true }); emitActive(); }); } catch (_) {}
+      try { WPP.on("chat.new_message", msg => { onNewMessage(msg).catch(() => {}); }); } catch (_) {}
       emitActive();
     };
     if (isReady()) onReady();
     else if (WPP.loader && WPP.loader.onReady) WPP.loader.onReady(onReady);
     else waitReady(600000).then(onReady).catch(() => {});
+  }
+
+  const isPersonChat = id => !!id && !/@g\.us$|@broadcast$|@newsletter$|^status@/.test(id);
+
+  // Mensagem nova: avisa o app (conversa aberta atualiza áudios/CNPJ; quem não é contato pode ser salvo).
+  async function onNewMessage(msg) {
+    if (!msg || !msg.id) return;
+    const chatId = serialize(msg.id.remote) || serialize(msg.from);
+    if (!isPersonChat(chatId)) return;
+    const fromMe = !!msg.id.fromMe;
+    post({ type: "message", chatId, fromMe, kind: msg.type || "" });
+    if (fromMe) return;
+    let contact = null;
+    try { contact = WPP.contact.get(chatId); } catch (_) {}
+    if (contact && contact.isMyContact) return;
+    const info = await chatInfo(WPP.chat.get(chatId) || { id: chatId, contact: contact || {} });
+    if (!info) return;
+    post({ type: "newLead", chat: info, pushname: String(msg.notifyName || (contact && contact.pushname) || "") });
+  }
+
+  function messageText(msg) {
+    return String(msg.body && typeof msg.body === "string" && msg.type === "chat" ? msg.body : (msg.caption || ""));
   }
 
   async function typing(chatId, seconds, recording) {
@@ -166,6 +189,42 @@
       await waitReady();
       const labels = await WPP.labels.getAllLabels();
       return labels.map(label => ({ id: String(label.id), name: label.name, color: label.hexColor || label.color || null }));
+    },
+
+    // Últimas mensagens da conversa (texto, tipo, se é áudio) — para áudios a transcrever e CNPJ.
+    async recentMessages({ chatId, count = 40 }) {
+      await waitReady();
+      const id = await resolveChatId(chatId);
+      const list = await WPP.chat.getMessages(id, { count: Math.min(Math.max(count, 1), 200) });
+      return (list || []).map(msg => ({
+        id: serialize(msg.id),
+        fromMe: !!(msg.id && msg.id.fromMe),
+        type: msg.type || "",
+        text: messageText(msg),
+        t: Number(msg.t || 0),
+        duration: Number(msg.duration || 0)
+      }));
+    },
+
+    // Baixa a mídia de uma mensagem (áudio) e devolve { base64, mime }.
+    async downloadMedia({ msgId }) {
+      await waitReady();
+      const blob = await WPP.chat.downloadMedia(msgId);
+      if (!blob) throw new Error("Não consegui baixar o áudio.");
+      const base64 = await new Promise((resolve, reject) => {
+        const reader = new FileReader();
+        reader.onload = () => resolve(String(reader.result).split(",")[1] || "");
+        reader.onerror = () => reject(new Error("Não consegui ler o áudio."));
+        reader.readAsDataURL(blob);
+      });
+      return { base64, mime: blob.type || "audio/ogg" };
+    },
+
+    // O número já está salvo nos contatos?
+    async isMyContact({ chatId }) {
+      await waitReady();
+      const contact = WPP.contact.get(await resolveChatId(chatId));
+      return !!(contact && contact.isMyContact);
     },
 
     // Cria uma etiqueta (só WhatsApp Business) e devolve { id, name }.

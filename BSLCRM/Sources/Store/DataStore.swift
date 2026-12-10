@@ -280,6 +280,18 @@ final class DataStore: ObservableObject {
         data = newData
     }
 
+    func quote(forKeys keys: [String]) -> QuoteInfo? {
+        guard let quotes = data.quotes else { return nil }
+        for key in keys { if let value = quotes[key] { return value } }
+        return nil
+    }
+
+    func setQuote(_ info: QuoteInfo, for chat: ActiveChat) {
+        var quotes = data.quotes ?? [:]
+        for key in chat.keys { quotes[key] = info }
+        data.quotes = quotes
+    }
+
     func segment(forKeys keys: [String]) -> String? {
         for key in keys { if let value = data.segments?[key] { return value } }
         return nil

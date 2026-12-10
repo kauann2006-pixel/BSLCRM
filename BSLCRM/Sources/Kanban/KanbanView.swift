@@ -8,6 +8,8 @@ struct KanbanView: View {
     @State private var search = ""
     @State private var editingColumn: KanbanColumn?
     @State private var hideEmpty = false
+    /// Mostra só os clientes deste segmento (nil = todos).
+    @State private var segmentFilter: String?
 
     var body: some View {
         VStack(spacing: 0) {
@@ -15,7 +17,7 @@ struct KanbanView: View {
             ScrollView(.horizontal) {
                 LazyHStack(alignment: .top, spacing: sz(14)) {
                     ForEach(visibleColumns) { column in
-                        KanbanColumnView(column: column, search: search, onEdit: { editingColumn = column })
+                        KanbanColumnView(column: column, search: search, segment: segmentFilter, onEdit: { editingColumn = column })
                     }
                     Button {
                         editingColumn = KanbanColumn(id: UUID().uuidString, name: "",
@@ -64,8 +66,20 @@ struct KanbanView: View {
         }
     }
 
+    /// Segmentos do menu de boas-vindas + os que já foram usados ao salvar contatos.
+    private var segmentOptions: [String] {
+        var options = SaveContactView.segments
+        for value in Set((store.data.segments ?? [:]).values).sorted() where !options.contains(value) { options.append(value) }
+        return options
+    }
+
     private var visibleColumns: [KanbanColumn] {
-        hideEmpty ? store.data.columns.filter { !$0.cards.isEmpty } : store.data.columns
+        guard hideEmpty || segmentFilter != nil else { return store.data.columns }
+        let segments = store.data.segments ?? [:]
+        return store.data.columns.filter { column in
+            if let segmentFilter { return column.cards.contains { segments[$0.key] == segmentFilter } }
+            return !column.cards.isEmpty
+        }
     }
 
     private var header: some View {
@@ -89,6 +103,22 @@ struct KanbanView: View {
             .frame(width: sz(320))
             .background(Theme.panelRaised)
             .clipShape(RoundedRectangle(cornerRadius: sz(10)))
+            Menu {
+                Button { segmentFilter = nil } label: {
+                    if segmentFilter == nil { Label("Todos os segmentos", systemImage: "checkmark") } else { Text("Todos os segmentos") }
+                }
+                Divider()
+                ForEach(segmentOptions, id: \.self) { option in
+                    Button { segmentFilter = option } label: {
+                        if segmentFilter == option { Label(option, systemImage: "checkmark") } else { Text(option) }
+                    }
+                }
+            } label: {
+                Label(segmentFilter ?? "Segmento", systemImage: "line.3.horizontal.decrease.circle")
+                    .font(.system(size: sz(14), weight: .semibold))
+            }
+            .buttonStyle(.bordered)
+            .tint(segmentFilter == nil ? nil : Theme.red)
             Toggle("Ocultar vazias", isOn: $hideEmpty)
                 .toggleStyle(.button)
                 .buttonStyle(.bordered)
@@ -116,6 +146,7 @@ private struct KanbanColumnView: View {
     @EnvironmentObject private var toasts: ToastCenter
     let column: KanbanColumn
     let search: String
+    let segment: String?
     let onEdit: () -> Void
     @State private var isTargeted = false
     @State private var limit = 200
@@ -131,7 +162,14 @@ private struct KanbanColumnView: View {
                         .help("Ligada a uma etiqueta do WhatsApp")
                 }
                 Spacer()
-                Text("\(column.cards.count)")
+                let sum = total(cards)
+                if sum > 0 {
+                    Text(Money.format(sum, compact: true))
+                        .font(.system(size: sz(12), weight: .bold, design: .rounded))
+                        .foregroundStyle(Theme.text)
+                        .help("Soma dos orçamentos enviados")
+                }
+                Text("\(segment == nil && search.isEmpty ? column.cards.count : cards.count)")
                     .font(.system(size: sz(12), weight: .bold))
                     .foregroundStyle(.white)
                     .padding(.horizontal, sz(8))
@@ -192,11 +230,22 @@ private struct KanbanColumnView: View {
     }
 
     private var filteredCards: [KanbanCard] {
-        guard !search.isEmpty else { return column.cards }
+        var cards = column.cards
+        if let segment {
+            let segments = store.data.segments ?? [:]
+            cards = cards.filter { segments[$0.key] == segment }
+        }
+        guard !search.isEmpty else { return cards }
         let digits = search.filter(\.isNumber)
-        return column.cards.filter { card in
+        return cards.filter { card in
             card.name.localizedCaseInsensitiveContains(search) || (!digits.isEmpty && card.key.contains(digits))
         }
+    }
+
+    /// Soma dos orçamentos enviados aos clientes da coluna (com os filtros aplicados).
+    private func total(_ cards: [KanbanCard]) -> Double {
+        guard let quotes = store.data.quotes, !quotes.isEmpty else { return 0 }
+        return cards.reduce(0) { $0 + (quotes[$1.key]?.value ?? 0) }
     }
 
     @ViewBuilder
@@ -249,6 +298,28 @@ private struct KanbanCardView: View {
                     Text(displayNumber).font(.system(size: sz(11), design: .monospaced)).foregroundStyle(Theme.muted)
                     if store.note(forKeys: [card.key]) != nil {
                         Image(systemName: "note.text").font(.system(size: sz(10))).foregroundStyle(Theme.red)
+                    }
+                }
+                let quote = store.data.quotes?[card.key]
+                let segment = store.data.segments?[card.key]
+                if quote != nil || segment != nil {
+                    HStack(spacing: sz(5)) {
+                        if let quote {
+                            Text(Money.format(quote.value))
+                                .font(.system(size: sz(11.5), weight: .bold, design: .rounded))
+                                .foregroundStyle(Theme.text)
+                            if let model = quote.model {
+                                Text(model).font(.system(size: sz(10.5))).foregroundStyle(Theme.muted).lineLimit(1)
+                            }
+                        }
+                        if let segment {
+                            Text(segment)
+                                .font(.system(size: sz(10), weight: .bold))
+                                .foregroundStyle(Theme.red)
+                                .padding(.horizontal, sz(5))
+                                .background(Theme.red.opacity(0.15))
+                                .clipShape(Capsule())
+                        }
                     }
                 }
             }

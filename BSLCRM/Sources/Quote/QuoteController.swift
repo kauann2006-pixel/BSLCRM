@@ -74,6 +74,17 @@ final class QuoteController: NSObject, ObservableObject {
         }
     }
 
+    /// Valor total, modelo e medida do orçamento montado agora (nil se não houver).
+    func currentSummary() async -> QuoteInfo? {
+        guard let dict = try? await webView.runAsyncJavaScript(
+            "return window.__bslQuoteSummary ? window.__bslQuoteSummary() : null;") as? [String: Any] else { return nil }
+        let value = (dict["total"] as? Double) ?? (dict["total"] as? NSNumber)?.doubleValue ?? 0
+        guard value > 0 else { return nil }
+        let model = (dict["model"] as? String).flatMap { $0.isEmpty ? nil : $0 }
+        let size = (dict["size"] as? String).flatMap { $0.isEmpty ? nil : $0 }
+        return QuoteInfo(value: value, model: model, size: size, sentAt: Date())
+    }
+
     // MARK: - Mensagens do Fazedor
 
     fileprivate func handle(_ body: [String: Any]) async -> Any? {

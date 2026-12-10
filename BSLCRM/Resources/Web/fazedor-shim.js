@@ -35,6 +35,21 @@
     saveProposalPdf: name => call("proposalPdf", { name })
   };
 
+  /* Resumo do orçamento atual (valor total, modelo e medida) para guardar no cliente do Kanban. */
+  window.__bslQuoteSummary = function () {
+    if (typeof calculate !== "function") return null;
+    const calc = calculate();
+    const first = (calc.pCalcs || []).find(pc => pc && pc.productName && pc.plates > 0) || null;
+    let size = "";
+    try {
+      const line = (appState.productLines || []).find(l => l.measure === "size" && l.width && l.height);
+      if (line) size = String(line.width).replace(".", ",") + " x " + String(line.height).replace(".", ",") + " m";
+    } catch (_) {}
+    if (!size && first && first.measureLabel) size = String(first.measureLabel).replace(/^Medida\s*/, "");
+    const model = first ? String(first.productName).replace(/^(RENTAL|USO FIXO)\s*[—-]\s*/, "") : "";
+    return { total: Number(calc.total) || 0, model, size };
+  };
+
   /* Usado pelo botão "Colar orçamento" do WhatsApp: gera a imagem do orçamento atual. */
   window.__bslRenderQuoteImage = async function () {
     if (typeof canvasBlob !== "function") throw new Error("O orçamento ainda está carregando. Abra a aba Orçamento uma vez.");

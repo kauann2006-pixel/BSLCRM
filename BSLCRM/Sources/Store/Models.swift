@@ -135,6 +135,25 @@ struct QuickReply: Codable, Identifiable, Hashable {
     var steps: [ReplyStep]
 }
 
+// MARK: - Orçamento enviado
+
+struct QuoteInfo: Codable, Hashable {
+    var value: Double
+    var model: String?
+    var size: String?
+    var sentAt: Date
+}
+
+enum Money {
+    static func format(_ value: Double, compact: Bool = false) -> String {
+        if compact && value >= 10_000 {
+            let thousands = (value / 1000).rounded()
+            return "R$ \(Int(thousands)) mil"
+        }
+        return value.formatted(.currency(code: "BRL").locale(Locale(identifier: "pt_BR")).precision(.fractionLength(0)))
+    }
+}
+
 // MARK: - Anotações
 
 struct ChatNote: Codable, Identifiable, Hashable {
@@ -156,6 +175,8 @@ struct AppData: Codable {
     var contactNames: [String: String] = [:]
     /// Segmento escolhido ao salvar o contato (chave → "Igreja", "Eventos"…).
     var segments: [String: String]?
+    /// Último orçamento enviado para cada conversa (chave → valor, modelo, medida).
+    var quotes: [String: QuoteInfo]?
 
     static var starter: AppData {
         var data = AppData()

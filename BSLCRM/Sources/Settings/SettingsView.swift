@@ -17,6 +17,12 @@ struct SettingsView: View {
     @State private var showRestore = false
     @AppStorage(UIScale.key) private var uiScale = 1.0
     @AppStorage("bsl.pagesZoom") private var pagesZoom = 1.0
+    @AppStorage(ContactAutoSaver.enabledKey) private var autoSaveContacts = true
+    @AppStorage(ContactAutoSaver.suffixKey) private var autoSaveSuffix = ""
+    @ObservedObject private var backup = AutoBackup.shared
+    @State private var pickingBackupFolder = false
+    @State private var openAIKeyInput = ""
+    @State private var openAIKeySaved = OpenAIKey.isSet
 
     var body: some View {
         ScrollView {
@@ -38,6 +44,96 @@ struct SettingsView: View {
                     zoomRow("WhatsApp", value: $whatsapp.zoom, range: WhatsAppController.zoomRange,
                             standard: WhatsAppController.defaultZoom)
                     zoomRow("Orçamento, Cadastro e Pedidos", value: $pagesZoom, range: 0.5...1.5, standard: 1.0)
+                }
+
+                card(title: "Backup automático", symbol: "clock.arrow.circlepath") {
+                    Text("Uma vez por dia o app grava Kanban, respostas rápidas (com áudios, vídeos e imagens), anotações e segmentos num arquivo **.bslbackup** na pasta que você escolher. Escolha uma pasta do **iCloud Drive** (ou Google Drive): se o app for apagado, o backup continua lá. Ficam os \(AutoBackup.keep) mais recentes.")
+                        .foregroundStyle(Theme.muted)
+                    if let folder = backup.folderName {
+                        Label("Pasta: \(folder)", systemImage: "folder.fill").foregroundStyle(Theme.text)
+                        if let last = backup.lastBackup {
+                            Text("Último backup: \(last.formatted(date: .abbreviated, time: .shortened))")
+                                .font(.system(size: sz(13))).foregroundStyle(Theme.muted)
+                        } else {
+                            Text("Ainda sem backup.").font(.system(size: sz(13))).foregroundStyle(Theme.muted)
+                        }
+                    }
+                    if let error = backup.lastError {
+                        Text(error).font(.system(size: sz(13))).foregroundStyle(Theme.red)
+                    }
+                    HStack {
+                        Button { pickingBackupFolder = true } label: {
+                            Label(backup.folderName == nil ? "Escolher pasta" : "Trocar pasta", systemImage: "folder.badge.plus")
+                        }
+                        .buttonStyle(backup.folderName == nil ? AnyButtonStyle(RedButtonStyle()) : AnyButtonStyle(DarkButtonStyle()))
+                        if backup.folderName != nil {
+                            Button { backup.run(store: store, force: true) } label: {
+                                if backup.running {
+                                    HStack { ProgressView().tint(Theme.text); Text("Fazendo backup…") }
+                                } else {
+                                    Label("Fazer backup agora", systemImage: "arrow.clockwise.icloud")
+                                }
+                            }
+                            .buttonStyle(DarkButtonStyle())
+                            .disabled(backup.running)
+                        }
+                    }
+                    Text("Para restaurar: **Importar da WaSpeed → Escolher arquivo** e escolha o .bslbackup.")
+                        .font(.caption).foregroundStyle(Theme.muted)
+                }
+
+                card(title: "Contatos", symbol: "person.crop.circle.badge.plus") {
+                    Toggle(isOn: $autoSaveContacts) {
+                        VStack(alignment: .leading, spacing: sz(2)) {
+                            Text("Salvar contatos sozinho").foregroundStyle(Theme.text)
+                            Text("Quem mandar mensagem e não estiver salvo é salvo no WhatsApp com o primeiro nome do perfil (e o segmento, se você já escolheu). Funciona com o app aberto.")
+                                .font(.system(size: sz(12))).foregroundStyle(Theme.muted)
+                        }
+                    }
+                    .tint(Theme.red)
+                    HStack {
+                        Text("Sobrenome quando não há segmento").foregroundStyle(Theme.text)
+                        Spacer()
+                        TextField("ex.: BSL (vazio = só o nome)", text: $autoSaveSuffix)
+                            .multilineTextAlignment(.trailing)
+                            .frame(width: sz(240))
+                    }
+                }
+
+                card(title: "Transcrição de áudio", symbol: "waveform") {
+                    Text("Transcreve os áudios dos clientes com a OpenAI (painel da conversa → Áudios do cliente). O áudio vai para a OpenAI e o texto fica salvo só neste iPad. A chave fica guardada no Keychain do iPad e não aparece de novo.")
+                        .foregroundStyle(Theme.muted)
+                    if openAIKeySaved {
+                        HStack {
+                            Label("Chave salva", systemImage: "checkmark.seal.fill").foregroundStyle(Theme.text)
+                            Spacer()
+                            Button(role: .destructive) {
+                                OpenAIKey.delete()
+                                openAIKeySaved = false
+                            } label: { Label("Apagar chave", systemImage: "trash") }
+                            .buttonStyle(DarkButtonStyle())
+                        }
+                    } else {
+                        HStack {
+                            SecureField("Cole a chave da OpenAI (sk-…)", text: $openAIKeyInput)
+                                .textInputAutocapitalization(.never)
+                                .disableAutocorrection(true)
+                                .padding(sz(10))
+                                .background(Theme.panelRaised)
+                                .clipShape(RoundedRectangle(cornerRadius: sz(10)))
+                            Button {
+                                if OpenAIKey.save(openAIKeyInput) {
+                                    openAIKeySaved = true
+                                    openAIKeyInput = ""
+                                    toasts.show("Chave da OpenAI salva.")
+                                } else {
+                                    toasts.show("Não consegui salvar a chave.", error: true)
+                                }
+                            } label: { Label("Salvar", systemImage: "key.fill") }
+                            .buttonStyle(RedButtonStyle())
+                            .disabled(openAIKeyInput.trimmingCharacters(in: .whitespaces).isEmpty)
+                        }
+                    }
                 }
 
                 card(title: "Backup da BSL na nuvem", symbol: "icloud.and.arrow.down.fill") {
@@ -100,6 +196,14 @@ struct SettingsView: View {
             .frame(maxWidth: .infinity)
         }
         .sheet(isPresented: $showRestore) { RestoreBackupView() }
+        .background {
+            Color.clear.fileImporter(isPresented: $pickingBackupFolder, allowedContentTypes: [.folder]) { result in
+                if case .success(let url) = result {
+                    backup.setFolder(url)
+                    backup.run(store: store, force: true)
+                }
+            }
+        }
         .fileImporter(isPresented: Binding(get: { picking != nil }, set: { if !$0 { picking = nil } }),
                       allowedContentTypes: picking == .backup ? [.json] : [.zip, .data, .item]) { result in
             let target = picking
@@ -233,4 +337,11 @@ struct SettingsView: View {
             errorMessage = "Esse arquivo não é um backup válido do BSL CRM."
         }
     }
+}
+
+/// Permite escolher o estilo do botão com um operador ternário.
+struct AnyButtonStyle: ButtonStyle {
+    private let make: (Configuration) -> AnyView
+    init<S: ButtonStyle>(_ style: S) { make = { AnyView(style.makeBody(configuration: $0)) } }
+    func makeBody(configuration: Configuration) -> some View { make(configuration) }
 }
