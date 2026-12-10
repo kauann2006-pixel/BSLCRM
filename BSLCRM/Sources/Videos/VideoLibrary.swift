@@ -112,7 +112,7 @@ final class VideoLibrary: ObservableObject {
                     let parts = name.split(separator: "/").map(String.init)
                     guard let file = parts.last, !file.hasPrefix("."), !parts.contains("__MACOSX") else { return nil }
                     let ext = (file as NSString).pathExtension.lowercased()
-                    guard videoExtensions.contains(ext) || imageExtensions.contains(ext) else { return nil }
+                    guard Self.videoExtensions.contains(ext) || Self.imageExtensions.contains(ext) else { return nil }
                     var target = base
                     for part in parts where part != "." { target.appendPathComponent(Self.safeName(part)) }
                     return target
