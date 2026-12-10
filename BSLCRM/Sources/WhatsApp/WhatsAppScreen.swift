@@ -15,22 +15,22 @@ struct WhatsAppScreen: View {
                     ProgressView("Abrindo o WhatsApp…")
                         .tint(Theme.red)
                         .foregroundStyle(Theme.muted)
-                        .padding(.top, 120)
+                        .padding(.top, sz(120))
                 }
                 if whatsapp.isOffWhatsApp {
                     Button {
                         whatsapp.backToWhatsApp()
                     } label: {
                         Label("Voltar ao WhatsApp", systemImage: "chevron.backward")
-                            .font(.system(size: 15, weight: .bold))
+                            .font(.system(size: sz(15), weight: .bold))
                     }
                     .buttonStyle(RedButtonStyle())
                     .shadow(color: .black.opacity(0.4), radius: 10, y: 4)
-                    .padding(.top, 12)
+                    .padding(.top, sz(12))
                 }
                 if let progress = runner.progress {
                     RunProgressBanner(progress: progress)
-                        .padding(.top, 12)
+                        .padding(.top, sz(12))
                         .transition(.move(edge: .top).combined(with: .opacity))
                 }
             }
@@ -40,9 +40,9 @@ struct WhatsAppScreen: View {
                         withAnimation(.easeOut(duration: 0.2)) { panelOpen = true }
                     } label: {
                         Image(systemName: "bolt.fill")
-                            .font(.system(size: 15, weight: .bold))
+                            .font(.system(size: sz(15), weight: .bold))
                             .foregroundStyle(.white)
-                            .frame(width: 30, height: 56)
+                            .frame(width: sz(30), height: sz(56))
                             .background(Theme.redGradient)
                             .clipShape(UnevenRoundedCorners(radius: 10))
                             .shadow(color: .black.opacity(0.35), radius: 6, x: -2)
@@ -58,7 +58,7 @@ struct WhatsAppScreen: View {
                 QuickReplyPanel {
                     withAnimation(.easeOut(duration: 0.2)) { panelOpen = false }
                 }
-                .frame(width: 330)
+                .frame(width: sz(330))
                 .transition(.move(edge: .trailing))
             }
         }
@@ -91,20 +91,20 @@ struct RunProgressBanner: View {
     let progress: ReplyRunner.Progress
 
     var body: some View {
-        HStack(spacing: 12) {
+        HStack(spacing: sz(12)) {
             ProgressRing(progress: progress)
-            VStack(alignment: .leading, spacing: 2) {
-                Text("Enviando \"\(progress.title)\"").font(.system(size: 14, weight: .bold))
+            VStack(alignment: .leading, spacing: sz(2)) {
+                Text("Enviando \"\(progress.title)\"").font(.system(size: sz(14), weight: .bold))
                 Text(progress.total > 1 ? "Passo \(progress.step) de \(progress.total) · \(progress.detail)" : progress.detail)
-                    .font(.system(size: 12))
+                    .font(.system(size: sz(12)))
                     .foregroundStyle(.white.opacity(0.85))
             }
             Button("Cancelar") { runner.cancel() }
                 .buttonStyle(DarkButtonStyle(compact: true))
         }
         .foregroundStyle(.white)
-        .padding(.horizontal, 16)
-        .padding(.vertical, 10)
+        .padding(.horizontal, sz(16))
+        .padding(.vertical, sz(10))
         .background(Theme.redGradient)
         .clipShape(Capsule())
         .shadow(color: .black.opacity(0.35), radius: 12, y: 4)
@@ -128,11 +128,11 @@ private struct ProgressRing: View {
                     .rotationEffect(.degrees(-90))
                     .animation(.linear(duration: 0.1), value: fraction)
                 Text(remaining >= 1 ? "\(Int(remaining.rounded(.up)))s" : "…")
-                    .font(.system(size: 11, weight: .heavy, design: .rounded))
+                    .font(.system(size: sz(11), weight: .heavy, design: .rounded))
                     .monospacedDigit()
                     .foregroundStyle(.white)
             }
-            .frame(width: 38, height: 38)
+            .frame(width: sz(38), height: sz(38))
         }
     }
 }

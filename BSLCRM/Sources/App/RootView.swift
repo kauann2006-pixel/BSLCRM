@@ -17,10 +17,13 @@ struct RootView: View {
     @StateObject private var cccPortal = PortalController(homeURL: PortalController.cccURL)
     @StateObject private var ordersPortal = PortalController(homeURL: PortalController.pedidosURL)
     @State private var openedSites: Set<AppSection> = []
+    /// Tamanho do app (Ajustes → Tamanho): muda a escala e redesenha as telas.
+    @AppStorage(UIScale.key) private var uiScale = 1.0
     @AppStorage("bsl.restoredBackupId") private var restoredId = ""
     @AppStorage("bsl.dismissedBackupId") private var dismissedId = ""
 
     var body: some View {
+        let _ = UIScale.apply(uiScale)
         ZStack(alignment: .leading) {
             ZStack {
                 // WhatsApp e Orçamento ficam sempre carregados (só são escondidos),
@@ -54,7 +57,7 @@ struct RootView: View {
 
             // Faixa invisível na borda esquerda que revela o menu.
             Color.clear
-                .frame(width: 8)
+                .frame(width: sz(8))
                 .frame(maxHeight: .infinity)
                 .contentShape(Rectangle())
                 .onHover { inside in if inside { showSidebar(touch: false) } }
@@ -70,12 +73,14 @@ struct RootView: View {
                     .transition(.move(edge: .leading))
             }
         }
+        .id(uiScale)
+        .dynamicTypeSize(Self.typeSize(for: uiScale))
         .animation(.easeOut(duration: 0.18), value: sidebarVisible)
         .background(Theme.background.ignoresSafeArea())
         .overlay(alignment: .bottom) {
             if let toast = toasts.current {
                 ToastView(toast: toast)
-                    .padding(.bottom, 28)
+                    .padding(.bottom, sz(28))
                     .transition(.move(edge: .bottom).combined(with: .opacity))
             }
         }
@@ -107,6 +112,18 @@ struct RootView: View {
         }
     }
 
+    /// Textos do sistema (formulários, listas) acompanham o tamanho escolhido.
+    static func typeSize(for scale: Double) -> DynamicTypeSize {
+        switch scale {
+        case ..<0.85: return .small
+        case ..<0.95: return .medium
+        case ..<1.05: return .large
+        case ..<1.15: return .xLarge
+        case ..<1.25: return .xxLarge
+        default: return .xxxLarge
+        }
+    }
+
     private func showSidebar(touch: Bool) {
         hideTask?.cancel()
         revealedByTouch = touch
@@ -135,15 +152,15 @@ private struct Sidebar: View {
     let onSelect: () -> Void
 
     var body: some View {
-        VStack(spacing: 6) {
+        VStack(spacing: sz(6)) {
             Text("BSL")
-                .font(.system(size: 18, weight: .black))
+                .font(.system(size: sz(18), weight: .black))
                 .foregroundStyle(.white)
-                .frame(width: 52, height: 52)
+                .frame(width: sz(52), height: sz(52))
                 .background(Theme.redGradient)
-                .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
-                .padding(.top, 14)
-                .padding(.bottom, 14)
+                .clipShape(RoundedRectangle(cornerRadius: sz(14), style: .continuous))
+                .padding(.top, sz(14))
+                .padding(.bottom, sz(14))
 
             ForEach(AppSection.allCases.filter { $0 != .settings }) { section in
                 SidebarButton(section: section,
@@ -152,11 +169,11 @@ private struct Sidebar: View {
             }
             Spacer()
             SidebarButton(section: .settings, badge: false, onSelect: onSelect)
-                .padding(.bottom, 14)
+                .padding(.bottom, sz(14))
         }
-        .frame(width: 84)
+        .frame(width: sz(84))
         .background(Theme.sidebar.ignoresSafeArea())
-        .overlay(alignment: .trailing) { Rectangle().fill(Theme.line).frame(width: 1).ignoresSafeArea() }
+        .overlay(alignment: .trailing) { Rectangle().fill(Theme.line).frame(width: sz(1)).ignoresSafeArea() }
     }
 }
 
@@ -172,18 +189,18 @@ private struct SidebarButton: View {
             navigation.section = section
             onSelect()
         } label: {
-            VStack(spacing: 5) {
+            VStack(spacing: sz(5)) {
                 Image(systemName: section.symbol)
-                    .font(.system(size: 20, weight: .semibold))
+                    .font(.system(size: sz(20), weight: .semibold))
                     .overlay(alignment: .topTrailing) {
-                        if badge { Circle().fill(Theme.red).frame(width: 8, height: 8).offset(x: 6, y: -3) }
+                        if badge { Circle().fill(Theme.red).frame(width: sz(8), height: sz(8)).offset(x: 6, y: -3) }
                     }
-                Text(section.title).font(.system(size: 11, weight: .semibold))
+                Text(section.title).font(.system(size: sz(11), weight: .semibold))
             }
             .foregroundStyle(selected ? .white : Theme.muted)
-            .frame(width: 70, height: 60)
+            .frame(width: sz(70), height: sz(60))
             .background(
-                RoundedRectangle(cornerRadius: 12, style: .continuous)
+                RoundedRectangle(cornerRadius: sz(12), style: .continuous)
                     .fill(selected ? AnyShapeStyle(Theme.redGradient) : AnyShapeStyle(Color.clear))
             )
         }

@@ -14,7 +14,7 @@ struct VideosScreen: View {
     @State private var previewing: VideoLibrary.Item?
     @State private var deletingFolder: String?
 
-    private let columns = [GridItem(.adaptive(minimum: 220, maximum: 320), spacing: 14)]
+    private let columns = [GridItem(.adaptive(minimum: 220, maximum: 320), spacing: sz(14))]
 
     var body: some View {
         VStack(spacing: 0) {
@@ -23,7 +23,7 @@ struct VideosScreen: View {
                 emptyState
             } else {
                 ScrollView {
-                    LazyVStack(alignment: .leading, spacing: 22, pinnedViews: []) {
+                    LazyVStack(alignment: .leading, spacing: sz(22), pinnedViews: []) {
                         ForEach(sections) { group in
                             section(group.id, group.items)
                         }
@@ -31,10 +31,10 @@ struct VideosScreen: View {
                             Text("Nada encontrado para \"\(search)\".")
                                 .foregroundStyle(Theme.muted)
                                 .frame(maxWidth: .infinity)
-                                .padding(.top, 60)
+                                .padding(.top, sz(60))
                         }
                     }
-                    .padding(20)
+                    .padding(sz(20))
                 }
             }
         }
@@ -42,7 +42,7 @@ struct VideosScreen: View {
         .overlay(alignment: .top) {
             if let progress = runner.progress {
                 RunProgressBanner(progress: progress)
-                    .padding(.top, 76)
+                    .padding(.top, sz(76))
                     .transition(.move(edge: .top).combined(with: .opacity))
             }
         }
@@ -76,28 +76,28 @@ struct VideosScreen: View {
     // MARK: Cabeçalho
 
     private var header: some View {
-        HStack(spacing: 12) {
-            VStack(alignment: .leading, spacing: 2) {
+        HStack(spacing: sz(12)) {
+            VStack(alignment: .leading, spacing: sz(2)) {
                 Text("Vídeos de painel")
-                    .font(.system(size: 22, weight: .heavy))
+                    .font(.system(size: sz(22), weight: .heavy))
                     .foregroundStyle(Theme.text)
                 targetLine
             }
             Spacer()
-            HStack(spacing: 6) {
+            HStack(spacing: sz(6)) {
                 Image(systemName: "magnifyingglass").foregroundStyle(Theme.muted)
                 TextField("Buscar vídeo", text: $search)
                     .textInputAutocapitalization(.never)
                     .disableAutocorrection(true)
             }
-            .padding(.horizontal, 10)
-            .frame(width: 240, height: 38)
+            .padding(.horizontal, sz(10))
+            .frame(width: sz(240), height: sz(38))
             .background(Theme.panelRaised)
-            .clipShape(RoundedRectangle(cornerRadius: 10))
+            .clipShape(RoundedRectangle(cornerRadius: sz(10)))
             if library.importing {
-                HStack(spacing: 8) {
+                HStack(spacing: sz(8)) {
                     ProgressView().tint(Theme.red)
-                    Text(library.importStatus).font(.system(size: 13)).foregroundStyle(Theme.muted)
+                    Text(library.importStatus).font(.system(size: sz(13))).foregroundStyle(Theme.muted)
                 }
             } else {
                 Button { picking = true } label: {
@@ -106,14 +106,14 @@ struct VideosScreen: View {
                 .buttonStyle(RedButtonStyle(compact: true))
             }
         }
-        .padding(.horizontal, 20)
-        .padding(.vertical, 12)
+        .padding(.horizontal, sz(20))
+        .padding(.vertical, sz(12))
         .background(Theme.panel)
-        .overlay(alignment: .bottom) { Rectangle().fill(Theme.line).frame(height: 1) }
+        .overlay(alignment: .bottom) { Rectangle().fill(Theme.line).frame(height: sz(1)) }
     }
 
     private var targetLine: some View {
-        HStack(spacing: 6) {
+        HStack(spacing: sz(6)) {
             if let chat = whatsapp.activeChat {
                 Image(systemName: "paperplane.fill").foregroundStyle(Theme.red)
                 Text("Enviar para **\(chat.name.isEmpty ? "conversa aberta" : chat.name)** · 1 toque: ver · 2 toques: enviar")
@@ -122,7 +122,7 @@ struct VideosScreen: View {
                 Text("Abra uma conversa no WhatsApp para enviar")
             }
         }
-        .font(.system(size: 13))
+        .font(.system(size: sz(13)))
         .foregroundStyle(Theme.muted)
         .lineLimit(1)
     }
@@ -148,21 +148,21 @@ struct VideosScreen: View {
     }
 
     private func section(_ folder: String, _ items: [VideoLibrary.Item]) -> some View {
-        VStack(alignment: .leading, spacing: 10) {
-            HStack(spacing: 8) {
+        VStack(alignment: .leading, spacing: sz(10)) {
+            HStack(spacing: sz(8)) {
                 Image(systemName: "folder.fill").foregroundStyle(Theme.red)
-                Text(folder).font(.system(size: 16, weight: .bold)).foregroundStyle(Theme.text)
-                Text("\(items.count)").font(.system(size: 12, weight: .bold)).foregroundStyle(Theme.muted)
+                Text(folder).font(.system(size: sz(16), weight: .bold)).foregroundStyle(Theme.text)
+                Text("\(items.count)").font(.system(size: sz(12), weight: .bold)).foregroundStyle(Theme.muted)
                 Spacer()
                 Menu {
                     Button(role: .destructive) { deletingFolder = folder } label: {
                         Label("Apagar pasta", systemImage: "trash")
                     }
                 } label: {
-                    Image(systemName: "ellipsis").foregroundStyle(Theme.muted).frame(width: 30, height: 30)
+                    Image(systemName: "ellipsis").foregroundStyle(Theme.muted).frame(width: sz(30), height: sz(30))
                 }
             }
-            LazyVGrid(columns: columns, spacing: 14) {
+            LazyVGrid(columns: columns, spacing: sz(14)) {
                 ForEach(items) { item in
                     VideoTile(item: item)
                         .onTapGesture(count: 2) { send(item) }
@@ -178,17 +178,17 @@ struct VideosScreen: View {
     }
 
     private var emptyState: some View {
-        VStack(spacing: 14) {
+        VStack(spacing: sz(14)) {
             Image(systemName: "play.rectangle.on.rectangle.fill")
-                .font(.system(size: 44))
+                .font(.system(size: sz(44)))
                 .foregroundStyle(Theme.red)
             Text("Nenhum vídeo ainda")
-                .font(.system(size: 20, weight: .bold))
+                .font(.system(size: sz(20), weight: .bold))
                 .foregroundStyle(Theme.text)
             Text("Toque em **Importar .zip** e escolha o seu zip de mídias. Cada zip vira uma pasta aqui.\nTambém dá para colocar vídeos direto pelo app Arquivos, na pasta BSL CRM › Vídeos de painel.")
                 .multilineTextAlignment(.center)
                 .foregroundStyle(Theme.muted)
-                .frame(maxWidth: 520)
+                .frame(maxWidth: sz(520))
             Button { picking = true } label: {
                 Label("Importar .zip", systemImage: "square.and.arrow.down.fill")
             }
@@ -215,7 +215,7 @@ private struct VideoTile: View {
     @State private var hovering = false
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 6) {
+        VStack(alignment: .leading, spacing: sz(6)) {
             ZStack {
                 Rectangle().fill(Theme.panelRaised)
                 if let thumbnail {
@@ -227,22 +227,22 @@ private struct VideoTile: View {
                 }
                 if item.isVideo {
                     Image(systemName: "play.circle.fill")
-                        .font(.system(size: 34))
+                        .font(.system(size: sz(34)))
                         .foregroundStyle(.white.opacity(0.9))
                         .shadow(color: .black.opacity(0.5), radius: 6)
                 }
             }
             .aspectRatio(16 / 9, contentMode: .fit)
-            .clipShape(RoundedRectangle(cornerRadius: 12))
-            .overlay(RoundedRectangle(cornerRadius: 12).stroke(hovering ? Theme.red : Theme.line, lineWidth: hovering ? 2 : 1))
+            .clipShape(RoundedRectangle(cornerRadius: sz(12)))
+            .overlay(RoundedRectangle(cornerRadius: sz(12)).stroke(hovering ? Theme.red : Theme.line, lineWidth: hovering ? 2 : 1))
             HStack {
                 Text(item.name)
-                    .font(.system(size: 13, weight: .semibold))
+                    .font(.system(size: sz(13), weight: .semibold))
                     .foregroundStyle(Theme.text)
                     .lineLimit(1)
                 Spacer(minLength: 4)
                 Text(ByteCountFormatter.string(fromByteCount: Int64(item.size), countStyle: .file))
-                    .font(.system(size: 11))
+                    .font(.system(size: sz(11)))
                     .foregroundStyle(Theme.muted)
             }
         }
@@ -264,10 +264,10 @@ private struct VideoPreview: View {
     @State private var player: AVPlayer?
 
     var body: some View {
-        VStack(spacing: 14) {
+        VStack(spacing: sz(14)) {
             HStack {
                 Text(item.name)
-                    .font(.system(size: 18, weight: .bold))
+                    .font(.system(size: sz(18), weight: .bold))
                     .foregroundStyle(Theme.text)
                     .lineLimit(1)
                 Spacer()
@@ -285,7 +285,7 @@ private struct VideoPreview: View {
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
             .background(Color.black)
-            .clipShape(RoundedRectangle(cornerRadius: 12))
+            .clipShape(RoundedRectangle(cornerRadius: sz(12)))
             .onTapGesture(count: 2) { onSend() }
 
             Button(action: onSend) {
@@ -295,8 +295,8 @@ private struct VideoPreview: View {
             }
             .buttonStyle(RedButtonStyle())
         }
-        .padding(20)
-        .frame(minWidth: 640, minHeight: 520)
+        .padding(sz(20))
+        .frame(minWidth: sz(640), minHeight: sz(520))
         .background(Theme.panel)
         .onAppear {
             if item.isVideo {

@@ -11,7 +11,7 @@ struct KanbanView: View {
         VStack(spacing: 0) {
             header
             ScrollView(.horizontal) {
-                LazyHStack(alignment: .top, spacing: 14) {
+                LazyHStack(alignment: .top, spacing: sz(14)) {
                     ForEach(visibleColumns) { column in
                         KanbanColumnView(column: column, search: search, onEdit: { editingColumn = column })
                     }
@@ -20,11 +20,11 @@ struct KanbanView: View {
                                                      colorHex: Theme.palette.randomElement()!, cards: [])
                     } label: {
                         Label("Nova coluna", systemImage: "plus")
-                            .frame(width: 220, height: 54)
+                            .frame(width: sz(220), height: sz(54))
                     }
                     .buttonStyle(DarkButtonStyle())
                 }
-                .padding(16)
+                .padding(sz(16))
             }
         }
         .sheet(item: $editingColumn) { column in
@@ -37,10 +37,10 @@ struct KanbanView: View {
     }
 
     private var header: some View {
-        HStack(spacing: 12) {
-            Text("Kanban").font(.system(size: 26, weight: .heavy)).foregroundStyle(Theme.text)
+        HStack(spacing: sz(12)) {
+            Text("Kanban").font(.system(size: sz(26), weight: .heavy)).foregroundStyle(Theme.text)
             Text("\(store.data.columns.reduce(0) { $0 + $1.cards.count }) conversas")
-                .font(.system(size: 13, weight: .semibold))
+                .font(.system(size: sz(13), weight: .semibold))
                 .foregroundStyle(Theme.muted)
             Spacer()
             HStack {
@@ -53,18 +53,18 @@ struct KanbanView: View {
                         .buttonStyle(.plain)
                 }
             }
-            .padding(10)
-            .frame(width: 320)
+            .padding(sz(10))
+            .frame(width: sz(320))
             .background(Theme.panelRaised)
-            .clipShape(RoundedRectangle(cornerRadius: 10))
+            .clipShape(RoundedRectangle(cornerRadius: sz(10)))
             Toggle("Ocultar vazias", isOn: $hideEmpty)
                 .toggleStyle(.button)
                 .buttonStyle(.bordered)
         }
-        .padding(.horizontal, 16)
-        .padding(.vertical, 12)
+        .padding(.horizontal, sz(16))
+        .padding(.vertical, sz(12))
         .background(Theme.panel)
-        .overlay(alignment: .bottom) { Rectangle().fill(Theme.line).frame(height: 1) }
+        .overlay(alignment: .bottom) { Rectangle().fill(Theme.line).frame(height: sz(1)) }
     }
 }
 
@@ -82,15 +82,15 @@ private struct KanbanColumnView: View {
     var body: some View {
         let cards = filteredCards
         VStack(alignment: .leading, spacing: 0) {
-            HStack(spacing: 8) {
+            HStack(spacing: sz(8)) {
                 ColorDot(hex: column.colorHex, size: 10)
-                Text(column.name).font(.system(size: 15, weight: .bold)).foregroundStyle(Theme.text).lineLimit(1)
+                Text(column.name).font(.system(size: sz(15), weight: .bold)).foregroundStyle(Theme.text).lineLimit(1)
                 Spacer()
                 Text("\(column.cards.count)")
-                    .font(.system(size: 12, weight: .bold))
+                    .font(.system(size: sz(12), weight: .bold))
                     .foregroundStyle(.white)
-                    .padding(.horizontal, 8)
-                    .padding(.vertical, 3)
+                    .padding(.horizontal, sz(8))
+                    .padding(.vertical, sz(3))
                     .background(Color(hex: column.colorHex).opacity(0.85))
                     .clipShape(Capsule())
                 Menu {
@@ -101,14 +101,14 @@ private struct KanbanColumnView: View {
                         store.data.columns.removeAll { $0.id == column.id }
                     } label: { Label("Apagar coluna", systemImage: "trash") }
                 } label: {
-                    Image(systemName: "ellipsis").foregroundStyle(Theme.muted).frame(width: 28, height: 28)
+                    Image(systemName: "ellipsis").foregroundStyle(Theme.muted).frame(width: sz(28), height: sz(28))
                 }
             }
-            .padding(12)
-            .overlay(alignment: .top) { Rectangle().fill(Color(hex: column.colorHex)).frame(height: 3) }
+            .padding(sz(12))
+            .overlay(alignment: .top) { Rectangle().fill(Color(hex: column.colorHex)).frame(height: sz(3)) }
 
             ScrollView {
-                LazyVStack(spacing: 8) {
+                LazyVStack(spacing: sz(8)) {
                     ForEach(cards.prefix(limit)) { card in
                         KanbanCardView(card: card, columnId: column.id)
                             .onTapGesture { open(card) }
@@ -118,23 +118,23 @@ private struct KanbanColumnView: View {
                     if cards.count > limit {
                         Button("Mostrar mais (\(cards.count - limit))") { limit += 300 }
                             .buttonStyle(DarkButtonStyle(compact: true))
-                            .padding(.vertical, 6)
+                            .padding(.vertical, sz(6))
                     }
                     if cards.isEmpty {
                         Text(search.isEmpty ? "Arraste conversas para cá" : "Nada encontrado")
-                            .font(.system(size: 13))
+                            .font(.system(size: sz(13)))
                             .foregroundStyle(Theme.muted)
-                            .frame(maxWidth: .infinity, minHeight: 80)
+                            .frame(maxWidth: .infinity, minHeight: sz(80))
                     }
                 }
-                .padding(.horizontal, 10)
-                .padding(.bottom, 12)
+                .padding(.horizontal, sz(10))
+                .padding(.bottom, sz(12))
             }
         }
-        .frame(width: 290)
+        .frame(width: sz(290))
         .background(Theme.panel)
-        .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
-        .overlay(RoundedRectangle(cornerRadius: 14, style: .continuous)
+        .clipShape(RoundedRectangle(cornerRadius: sz(14), style: .continuous))
+        .overlay(RoundedRectangle(cornerRadius: sz(14), style: .continuous)
             .stroke(isTargeted ? Theme.red : Theme.line, lineWidth: isTargeted ? 2 : 1))
         .dropDestination(for: String.self) { items, _ in
             for item in items {
@@ -192,26 +192,26 @@ private struct KanbanCardView: View {
     let columnId: String
 
     var body: some View {
-        HStack(spacing: 10) {
+        HStack(spacing: sz(10)) {
             Text(initials)
-                .font(.system(size: 13, weight: .bold))
+                .font(.system(size: sz(13), weight: .bold))
                 .foregroundStyle(.white)
-                .frame(width: 34, height: 34)
+                .frame(width: sz(34), height: sz(34))
                 .background(Circle().fill(Theme.redGradient))
-            VStack(alignment: .leading, spacing: 2) {
-                Text(card.name).font(.system(size: 14, weight: .semibold)).foregroundStyle(Theme.text).lineLimit(1)
-                HStack(spacing: 4) {
-                    Text(displayNumber).font(.system(size: 11, design: .monospaced)).foregroundStyle(Theme.muted)
+            VStack(alignment: .leading, spacing: sz(2)) {
+                Text(card.name).font(.system(size: sz(14), weight: .semibold)).foregroundStyle(Theme.text).lineLimit(1)
+                HStack(spacing: sz(4)) {
+                    Text(displayNumber).font(.system(size: sz(11), design: .monospaced)).foregroundStyle(Theme.muted)
                     if store.note(forKeys: [card.key]) != nil {
-                        Image(systemName: "note.text").font(.system(size: 10)).foregroundStyle(Theme.red)
+                        Image(systemName: "note.text").font(.system(size: sz(10))).foregroundStyle(Theme.red)
                     }
                 }
             }
             Spacer(minLength: 0)
         }
-        .padding(10)
+        .padding(sz(10))
         .background(Theme.card)
-        .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
+        .clipShape(RoundedRectangle(cornerRadius: sz(10), style: .continuous))
         .contentShape(Rectangle())
     }
 
@@ -240,7 +240,7 @@ private struct ColumnEditor: View {
                     LazyVGrid(columns: Array(repeating: GridItem(.flexible()), count: 6)) {
                         ForEach(Theme.palette, id: \.self) { hex in
                             Button { column.colorHex = hex } label: {
-                                Circle().fill(Color(hex: hex)).frame(width: 30, height: 30)
+                                Circle().fill(Color(hex: hex)).frame(width: sz(30), height: sz(30))
                                     .overlay(Circle().stroke(.white, lineWidth: column.colorHex == hex ? 3 : 0))
                             }
                             .buttonStyle(.plain)

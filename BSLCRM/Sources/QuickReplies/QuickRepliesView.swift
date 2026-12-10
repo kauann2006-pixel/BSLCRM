@@ -11,9 +11,9 @@ struct QuickRepliesView: View {
     var body: some View {
         HStack(spacing: 0) {
             categoryList
-                .frame(width: 260)
+                .frame(width: sz(260))
                 .background(Theme.panel)
-                .overlay(alignment: .trailing) { Rectangle().fill(Theme.line).frame(width: 1) }
+                .overlay(alignment: .trailing) { Rectangle().fill(Theme.line).frame(width: sz(1)) }
             replyList
         }
         .sheet(item: $editing) { reply in
@@ -27,7 +27,7 @@ struct QuickRepliesView: View {
     private var categoryList: some View {
         VStack(alignment: .leading, spacing: 0) {
             HStack {
-                Text("Categorias").font(.system(size: 20, weight: .bold)).foregroundStyle(Theme.text)
+                Text("Categorias").font(.system(size: sz(20), weight: .bold)).foregroundStyle(Theme.text)
                 Spacer()
                 Button {
                     editingCategory = ReplyCategory(id: UUID().uuidString, name: "", colorHex: Theme.palette.randomElement()!)
@@ -36,9 +36,9 @@ struct QuickRepliesView: View {
                 }
                 .buttonStyle(DarkButtonStyle(compact: true))
             }
-            .padding(16)
+            .padding(sz(16))
             ScrollView {
-                VStack(spacing: 4) {
+                VStack(spacing: sz(4)) {
                     categoryRow(nil, name: "Todas", color: "#ff3345", count: store.data.replies.count)
                     ForEach(store.data.categories) { category in
                         categoryRow(category.id, name: category.name, color: category.colorHex,
@@ -52,7 +52,7 @@ struct QuickRepliesView: View {
                             }
                     }
                 }
-                .padding(.horizontal, 10)
+                .padding(.horizontal, sz(10))
             }
         }
     }
@@ -62,31 +62,31 @@ struct QuickRepliesView: View {
         return Button {
             categoryId = id
         } label: {
-            HStack(spacing: 10) {
+            HStack(spacing: sz(10)) {
                 ColorDot(hex: color, size: 10)
                 Text(name).lineLimit(1)
                 Spacer()
-                Text("\(count)").font(.system(size: 12, weight: .bold)).foregroundStyle(selected ? .white : Theme.muted)
+                Text("\(count)").font(.system(size: sz(12), weight: .bold)).foregroundStyle(selected ? .white : Theme.muted)
             }
-            .font(.system(size: 15, weight: .medium))
+            .font(.system(size: sz(15), weight: .medium))
             .foregroundStyle(selected ? .white : Theme.text)
-            .padding(.horizontal, 12)
-            .padding(.vertical, 10)
-            .background(RoundedRectangle(cornerRadius: 10).fill(selected ? AnyShapeStyle(Theme.redGradient) : AnyShapeStyle(Color.clear)))
+            .padding(.horizontal, sz(12))
+            .padding(.vertical, sz(10))
+            .background(RoundedRectangle(cornerRadius: sz(10)).fill(selected ? AnyShapeStyle(Theme.redGradient) : AnyShapeStyle(Color.clear)))
         }
         .buttonStyle(.plain)
     }
 
     private var replyList: some View {
         VStack(spacing: 0) {
-            HStack(spacing: 10) {
+            HStack(spacing: sz(10)) {
                 HStack {
                     Image(systemName: "magnifyingglass").foregroundStyle(Theme.muted)
                     TextField("Buscar resposta…", text: $search)
                 }
-                .padding(10)
+                .padding(sz(10))
                 .background(Theme.panelRaised)
-                .clipShape(RoundedRectangle(cornerRadius: 10))
+                .clipShape(RoundedRectangle(cornerRadius: sz(10)))
                 Button {
                     editing = QuickReply(title: "", categoryId: categoryId, steps: [ReplyStep(kind: .text)])
                 } label: {
@@ -94,7 +94,7 @@ struct QuickRepliesView: View {
                 }
                 .buttonStyle(RedButtonStyle())
             }
-            .padding(16)
+            .padding(sz(16))
 
             List {
                 ForEach(filtered) { reply in

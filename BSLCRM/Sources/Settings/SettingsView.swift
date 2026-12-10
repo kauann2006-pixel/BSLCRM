@@ -15,11 +15,30 @@ struct SettingsView: View {
     @State private var confirmLogout = false
     @State private var errorMessage: String?
     @State private var showRestore = false
+    @AppStorage(UIScale.key) private var uiScale = 1.0
+    @AppStorage("bsl.pagesZoom") private var pagesZoom = 1.0
 
     var body: some View {
         ScrollView {
-            VStack(alignment: .leading, spacing: 18) {
-                Text("Ajustes").font(.system(size: 30, weight: .heavy)).foregroundStyle(Theme.text)
+            VStack(alignment: .leading, spacing: sz(18)) {
+                Text("Ajustes").font(.system(size: sz(30), weight: .heavy)).foregroundStyle(Theme.text)
+
+                card(title: "Tamanho", symbol: "textformat.size") {
+                    Text("Tamanho do app: menus, painel de respostas, Kanban, botões e textos.")
+                        .foregroundStyle(Theme.muted)
+                    HStack(spacing: sz(6)) {
+                        stepButton("minus") { stepScale(-1) }
+                        ForEach(UIScale.presets, id: \.self) { value in
+                            presetButton(value, selected: abs(uiScale - value) < 0.001) { uiScale = value }
+                        }
+                        stepButton("plus") { stepScale(1) }
+                    }
+
+                    Divider().overlay(Theme.line)
+                    zoomRow("WhatsApp", value: $whatsapp.zoom, range: WhatsAppController.zoomRange,
+                            standard: WhatsAppController.defaultZoom)
+                    zoomRow("Orçamento, Cadastro e Pedidos", value: $pagesZoom, range: 0.5...1.5, standard: 1.0)
+                }
 
                 card(title: "Backup da BSL na nuvem", symbol: "icloud.and.arrow.down.fill") {
                     Text("Seu backup da WaSpeed já vem guardado (criptografado). Toque em Restaurar e digite o código de 20 letras.")
@@ -53,16 +72,6 @@ struct SettingsView: View {
                 card(title: "WhatsApp", symbol: "message.fill") {
                     Text(whatsapp.isAuthenticated ? "Conectado." : "Não conectado. Abra a aba WhatsApp e leia o QR code com o celular.")
                         .foregroundStyle(Theme.muted)
-                    HStack(spacing: 12) {
-                        Text("Zoom: \(Int((whatsapp.zoom * 100).rounded()))%")
-                            .font(.system(size: 15, weight: .semibold, design: .monospaced))
-                            .foregroundStyle(Theme.text)
-                            .frame(width: 110, alignment: .leading)
-                        Slider(value: $whatsapp.zoom, in: WhatsAppController.zoomRange, step: 0.05)
-                            .tint(Theme.red)
-                        Button("Padrão") { whatsapp.zoom = WhatsAppController.defaultZoom }
-                            .buttonStyle(DarkButtonStyle(compact: true))
-                    }
                     HStack {
                         Button { whatsapp.reload() } label: { Label("Recarregar", systemImage: "arrow.clockwise") }
                             .buttonStyle(DarkButtonStyle())
@@ -86,8 +95,8 @@ struct SettingsView: View {
                     .font(.footnote)
                     .foregroundStyle(Theme.muted)
             }
-            .padding(24)
-            .frame(maxWidth: 820, alignment: .leading)
+            .padding(sz(24))
+            .frame(maxWidth: sz(820), alignment: .leading)
             .frame(maxWidth: .infinity)
         }
         .sheet(isPresented: $showRestore) { RestoreBackupView() }
@@ -118,18 +127,61 @@ struct SettingsView: View {
         } message: { Text(errorMessage ?? "") }
     }
 
+    private func stepScale(_ direction: Int) {
+        let presets = UIScale.presets
+        let index = presets.firstIndex(where: { abs($0 - uiScale) < 0.001 }) ?? presets.firstIndex(of: 1.0)!
+        uiScale = presets[min(max(index + direction, 0), presets.count - 1)]
+    }
+
+    private func stepButton(_ symbol: String, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            Image(systemName: symbol).frame(width: sz(20))
+        }
+        .buttonStyle(DarkButtonStyle(compact: true))
+    }
+
+    private func presetButton(_ value: Double, selected: Bool, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            Text("\(Int((value * 100).rounded()))%")
+                .font(.system(size: sz(14), weight: selected ? .heavy : .semibold, design: .rounded))
+                .foregroundStyle(selected ? .white : Theme.text)
+                .padding(.horizontal, sz(12))
+                .padding(.vertical, sz(8))
+                .background(selected ? AnyShapeStyle(Theme.redGradient) : AnyShapeStyle(Theme.panelRaised))
+                .clipShape(RoundedRectangle(cornerRadius: sz(9)))
+        }
+        .buttonStyle(.plain)
+    }
+
+    private func zoomRow(_ title: String, value: Binding<Double>, range: ClosedRange<Double>, standard: Double) -> some View {
+        VStack(alignment: .leading, spacing: sz(6)) {
+            Text("Zoom das páginas: \(title)")
+                .font(.system(size: sz(14), weight: .semibold))
+                .foregroundStyle(Theme.text)
+            HStack(spacing: sz(12)) {
+                Text("\(Int((value.wrappedValue * 100).rounded()))%")
+                    .font(.system(size: sz(15), weight: .semibold, design: .monospaced))
+                    .foregroundStyle(Theme.text)
+                    .frame(width: sz(56), alignment: .leading)
+                Slider(value: value, in: range, step: 0.05).tint(Theme.red)
+                Button("Padrão") { value.wrappedValue = standard }
+                    .buttonStyle(DarkButtonStyle(compact: true))
+            }
+        }
+    }
+
     private func card<Content: View>(title: String, symbol: String, @ViewBuilder content: () -> Content) -> some View {
-        VStack(alignment: .leading, spacing: 12) {
+        VStack(alignment: .leading, spacing: sz(12)) {
             Label(title, systemImage: symbol)
-                .font(.system(size: 18, weight: .bold))
+                .font(.system(size: sz(18), weight: .bold))
                 .foregroundStyle(Theme.text)
             content()
         }
-        .padding(20)
+        .padding(sz(20))
         .frame(maxWidth: .infinity, alignment: .leading)
         .background(Theme.panel)
-        .overlay(RoundedRectangle(cornerRadius: 16).stroke(Theme.line))
-        .clipShape(RoundedRectangle(cornerRadius: 16))
+        .overlay(RoundedRectangle(cornerRadius: sz(16)).stroke(Theme.line))
+        .clipShape(RoundedRectangle(cornerRadius: sz(16)))
     }
 
     private func runImport(_ url: URL) {

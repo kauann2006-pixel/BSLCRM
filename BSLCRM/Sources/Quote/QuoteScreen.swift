@@ -2,6 +2,7 @@ import SwiftUI
 
 /// Aba Orçamento: o Fazedor de Orçamento BSL rodando dentro do app.
 struct QuoteScreen: View {
+    @AppStorage("bsl.pagesZoom") private var pagesZoom = 1.0
     @EnvironmentObject private var quote: QuoteController
     @EnvironmentObject private var navigation: AppNavigation
     @EnvironmentObject private var whatsapp: WhatsAppController
@@ -9,11 +10,11 @@ struct QuoteScreen: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            HStack(spacing: 12) {
+            HStack(spacing: sz(12)) {
                 Image(systemName: "doc.richtext.fill").foregroundStyle(Theme.red)
-                VStack(alignment: .leading, spacing: 1) {
-                    Text("Fazedor de Orçamento").font(.system(size: 16, weight: .bold)).foregroundStyle(Theme.text)
-                    Text(statusLine).font(.system(size: 12)).foregroundStyle(Theme.muted).lineLimit(1)
+                VStack(alignment: .leading, spacing: sz(1)) {
+                    Text("Fazedor de Orçamento").font(.system(size: sz(16), weight: .bold)).foregroundStyle(Theme.text)
+                    Text(statusLine).font(.system(size: sz(12))).foregroundStyle(Theme.muted).lineLimit(1)
                 }
                 Spacer()
                 if let chat = whatsapp.activeChat {
@@ -32,14 +33,16 @@ struct QuoteScreen: View {
                 }
                 .buttonStyle(DarkButtonStyle(compact: true))
             }
-            .padding(.horizontal, 14)
-            .padding(.vertical, 9)
-            .frame(minHeight: 56)
+            .padding(.horizontal, sz(14))
+            .padding(.vertical, sz(9))
+            .frame(minHeight: sz(56))
             .background(Theme.panel)
-            .overlay(alignment: .bottom) { Rectangle().fill(Theme.line).frame(height: 1) }
+            .overlay(alignment: .bottom) { Rectangle().fill(Theme.line).frame(height: sz(1)) }
 
             WebViewHost(webView: quote.webView)
         }
+        .onAppear { quote.webView.pageZoom = CGFloat(pagesZoom) }
+        .onChange(of: pagesZoom) { quote.webView.pageZoom = CGFloat($0) }
     }
 
     private var statusLine: String {

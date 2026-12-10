@@ -123,9 +123,9 @@ private struct StepEditor: View {
     @State private var player: AVPlayer?
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 10) {
+        VStack(alignment: .leading, spacing: sz(10)) {
             Label(step.kind.title, systemImage: step.kind.symbol)
-                .font(.system(size: 14, weight: .bold))
+                .font(.system(size: sz(14), weight: .bold))
                 .foregroundStyle(step.kind.sendsMessage ? Theme.red : Theme.muted)
 
             switch step.kind {
@@ -181,7 +181,7 @@ private struct StepEditor: View {
                 EmptyView()
             }
 
-            HStack(spacing: 16) {
+            HStack(spacing: sz(16)) {
                 Stepper(value: $step.waitSeconds, in: 0...600, step: 1) {
                     Text("Esperar \(Int(step.waitSeconds))s").font(.caption).foregroundStyle(Theme.muted)
                 }
@@ -193,7 +193,7 @@ private struct StepEditor: View {
                 }
             }
         }
-        .padding(.vertical, 4)
+        .padding(.vertical, sz(4))
         .onDisappear { player?.pause() }
     }
 

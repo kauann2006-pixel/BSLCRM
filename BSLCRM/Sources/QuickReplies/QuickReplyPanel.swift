@@ -32,12 +32,12 @@ struct QuickReplyPanel: View {
             }
             searchRow
             filterChips
-            Rectangle().fill(Theme.line).frame(height: 1)
+            Rectangle().fill(Theme.line).frame(height: sz(1))
             replyList
             quoteFooter
         }
         .background(Theme.panel)
-        .overlay(alignment: .leading) { Rectangle().fill(Theme.line).frame(width: 1) }
+        .overlay(alignment: .leading) { Rectangle().fill(Theme.line).frame(width: sz(1)) }
         .sheet(item: $editing) { reply in
             ReplyEditorView(reply: reply)
         }
@@ -51,10 +51,10 @@ struct QuickReplyPanel: View {
     // MARK: Cabeçalho
 
     private var header: some View {
-        HStack(spacing: 8) {
+        HStack(spacing: sz(8)) {
             Image(systemName: "bolt.fill").foregroundStyle(Theme.red)
             Text("Respostas Rápidas")
-                .font(.system(size: 16, weight: .bold))
+                .font(.system(size: sz(16), weight: .bold))
                 .foregroundStyle(Theme.text)
             Spacer()
             Menu {
@@ -73,40 +73,40 @@ struct QuickReplyPanel: View {
                 }
             } label: {
                 Image(systemName: "ellipsis")
-                    .font(.system(size: 15, weight: .bold))
+                    .font(.system(size: sz(15), weight: .bold))
                     .foregroundStyle(Theme.muted)
-                    .frame(width: 30, height: 30)
+                    .frame(width: sz(30), height: sz(30))
                     .contentShape(Rectangle())
             }
             Button(action: onCollapse) {
                 Image(systemName: "sidebar.trailing")
-                    .font(.system(size: 15, weight: .semibold))
+                    .font(.system(size: sz(15), weight: .semibold))
                     .foregroundStyle(Theme.muted)
-                    .frame(width: 30, height: 30)
+                    .frame(width: sz(30), height: sz(30))
                     .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
             .help("Esconder painel")
         }
-        .padding(.leading, 14)
-        .padding(.trailing, 8)
-        .frame(height: 50)
+        .padding(.leading, sz(14))
+        .padding(.trailing, sz(8))
+        .frame(height: sz(50))
     }
 
     // MARK: Conversa aberta (Kanban + anotação)
 
     private func chatCard(_ chat: ActiveChat) -> some View {
         let hasNote = store.note(forKeys: chat.keys) != nil
-        return VStack(alignment: .leading, spacing: 8) {
-            HStack(spacing: 8) {
-                VStack(alignment: .leading, spacing: 1) {
+        return VStack(alignment: .leading, spacing: sz(8)) {
+            HStack(spacing: sz(8)) {
+                VStack(alignment: .leading, spacing: sz(1)) {
                     Text(chat.name.isEmpty ? "Conversa" : chat.name)
-                        .font(.system(size: 14, weight: .bold))
+                        .font(.system(size: sz(14), weight: .bold))
                         .foregroundStyle(Theme.text)
                         .lineLimit(1)
                     if let phone = chat.phone {
                         Text("+" + ChatKey.normalize(phone))
-                            .font(.system(size: 11, weight: .medium, design: .monospaced))
+                            .font(.system(size: sz(11), weight: .medium, design: .monospaced))
                             .foregroundStyle(Theme.muted)
                     }
                 }
@@ -115,37 +115,37 @@ struct QuickReplyPanel: View {
                     showNote = true
                 } label: {
                     Image(systemName: hasNote ? "note.text" : "square.and.pencil")
-                        .font(.system(size: 14, weight: .semibold))
+                        .font(.system(size: sz(14), weight: .semibold))
                         .foregroundStyle(hasNote ? Theme.red : Theme.muted)
-                        .frame(width: 32, height: 32)
+                        .frame(width: sz(32), height: sz(32))
                         .background(Theme.panelRaised)
-                        .clipShape(RoundedRectangle(cornerRadius: 8))
+                        .clipShape(RoundedRectangle(cornerRadius: sz(8)))
                 }
                 .buttonStyle(.plain)
                 .help("Anotação")
                 .popover(isPresented: $showNote, arrowEdge: .leading) {
-                    NoteEditor(chat: chat).frame(width: 360, height: 280)
+                    NoteEditor(chat: chat).frame(width: sz(360), height: sz(280))
                 }
             }
             ColumnChips(chat: chat)
         }
-        .padding(10)
+        .padding(sz(10))
         .background(Theme.panelRaised.opacity(0.55))
-        .clipShape(RoundedRectangle(cornerRadius: 12))
-        .padding(.horizontal, 10)
-        .padding(.bottom, 8)
+        .clipShape(RoundedRectangle(cornerRadius: sz(12)))
+        .padding(.horizontal, sz(10))
+        .padding(.bottom, sz(8))
     }
 
     // MARK: Busca e filtros
 
     private var searchRow: some View {
-        HStack(spacing: 8) {
-            HStack(spacing: 6) {
+        HStack(spacing: sz(8)) {
+            HStack(spacing: sz(6)) {
                 Image(systemName: "magnifyingglass").foregroundStyle(Theme.muted)
                 TextField("Pesquisar resposta rápida", text: $search)
                     .textInputAutocapitalization(.never)
                     .disableAutocorrection(true)
-                    .font(.system(size: 14))
+                    .font(.system(size: sz(14)))
                 if !search.isEmpty {
                     Button { search = "" } label: {
                         Image(systemName: "xmark.circle.fill").foregroundStyle(Theme.muted)
@@ -153,24 +153,24 @@ struct QuickReplyPanel: View {
                     .buttonStyle(.plain)
                 }
             }
-            .padding(.horizontal, 10)
-            .frame(height: 36)
+            .padding(.horizontal, sz(10))
+            .frame(height: sz(36))
             .background(Theme.panelRaised)
-            .clipShape(RoundedRectangle(cornerRadius: 9))
+            .clipShape(RoundedRectangle(cornerRadius: sz(9)))
 
             Button {
                 editing = QuickReply(title: "", categoryId: currentCategoryId, steps: [ReplyStep(kind: .text)])
             } label: {
                 Image(systemName: "plus")
-                    .font(.system(size: 15, weight: .bold))
+                    .font(.system(size: sz(15), weight: .bold))
                     .foregroundStyle(Theme.red)
-                    .frame(width: 36, height: 36)
-                    .overlay(RoundedRectangle(cornerRadius: 9).stroke(Theme.red.opacity(0.6)))
+                    .frame(width: sz(36), height: sz(36))
+                    .overlay(RoundedRectangle(cornerRadius: sz(9)).stroke(Theme.red.opacity(0.6)))
             }
             .buttonStyle(.plain)
             .help("Nova resposta rápida")
         }
-        .padding(.horizontal, 10)
+        .padding(.horizontal, sz(10))
     }
 
     private var currentCategoryId: String? {
@@ -180,15 +180,15 @@ struct QuickReplyPanel: View {
 
     private var filterChips: some View {
         ScrollView(.horizontal, showsIndicators: false) {
-            HStack(spacing: 5) {
+            HStack(spacing: sz(5)) {
                 chip("Todas", selected: filter == .all) { filter = .all }
                 chip("Mais usadas", selected: filter == .mostUsed) { filter = .mostUsed }
                 categoryMenu
                 typeMenu
                 chip("Sem categoria", selected: filter == .uncategorized) { filter = .uncategorized }
             }
-            .padding(.horizontal, 10)
-            .padding(.vertical, 8)
+            .padding(.horizontal, sz(10))
+            .padding(.vertical, sz(8))
         }
     }
 
@@ -245,18 +245,18 @@ struct QuickReplyPanel: View {
 
     private func chipLabel(_ title: String, selected: Bool, dot: String? = nil,
                            symbol: String? = nil, chevron: Bool = false) -> some View {
-        HStack(spacing: 4) {
+        HStack(spacing: sz(4)) {
             if let dot { ColorDot(hex: dot, size: 7) }
-            if let symbol { Image(systemName: symbol).font(.system(size: 11)) }
+            if let symbol { Image(systemName: symbol).font(.system(size: sz(11))) }
             Text(title).lineLimit(1)
-            if chevron { Image(systemName: "chevron.down").font(.system(size: 9, weight: .bold)).opacity(0.8) }
+            if chevron { Image(systemName: "chevron.down").font(.system(size: sz(9), weight: .bold)).opacity(0.8) }
         }
-        .font(.system(size: 12, weight: selected ? .bold : .semibold))
+        .font(.system(size: sz(12), weight: selected ? .bold : .semibold))
         .foregroundStyle(selected ? .white : Theme.text)
-        .padding(.horizontal, 10)
-        .frame(height: 26)
+        .padding(.horizontal, sz(10))
+        .frame(height: sz(26))
         .background(selected ? AnyShapeStyle(Theme.redGradient) : AnyShapeStyle(Theme.panelRaised))
-        .clipShape(RoundedRectangle(cornerRadius: 7))
+        .clipShape(RoundedRectangle(cornerRadius: sz(7)))
     }
 
     // MARK: Lista
@@ -286,7 +286,7 @@ struct QuickReplyPanel: View {
     private var replyList: some View {
         let items = filtered
         return ScrollView {
-            LazyVStack(spacing: 4) {
+            LazyVStack(spacing: sz(4)) {
                 ForEach(items) { reply in
                     PanelReplyRow(reply: reply, enabled: whatsapp.activeChat != nil) {
                         send(reply)
@@ -304,17 +304,17 @@ struct QuickReplyPanel: View {
                     }
                 }
                 if items.isEmpty {
-                    VStack(spacing: 8) {
-                        Image(systemName: "bolt.slash").font(.system(size: 26)).foregroundStyle(Theme.red)
+                    VStack(spacing: sz(8)) {
+                        Image(systemName: "bolt.slash").font(.system(size: sz(26))).foregroundStyle(Theme.red)
                         Text(filter == .mostUsed ? "Nenhuma resposta usada ainda" : "Nenhuma resposta rápida encontrada")
-                            .font(.system(size: 13, weight: .semibold))
+                            .font(.system(size: sz(13), weight: .semibold))
                             .foregroundStyle(Theme.muted)
                     }
                     .frame(maxWidth: .infinity)
-                    .padding(.top, 40)
+                    .padding(.top, sz(40))
                 }
             }
-            .padding(8)
+            .padding(sz(8))
         }
     }
 
@@ -331,15 +331,15 @@ struct QuickReplyPanel: View {
 
     private var quoteFooter: some View {
         let chat = whatsapp.activeChat
-        return VStack(spacing: 6) {
-            Rectangle().fill(Theme.line).frame(height: 1)
-            HStack(spacing: 6) {
+        return VStack(spacing: sz(6)) {
+            Rectangle().fill(Theme.line).frame(height: sz(1))
+            HStack(spacing: sz(6)) {
                 Button {
                     guard let chat else { return toasts.show("Abra uma conversa no WhatsApp primeiro", error: true) }
                     runner.run(step: ReplyStep(kind: .quoteImage), title: "Orçamento", on: chat)
                 } label: {
                     Label("Colar orçamento", systemImage: "doc.on.clipboard.fill")
-                        .font(.system(size: 13, weight: .bold))
+                        .font(.system(size: sz(13), weight: .bold))
                         .frame(maxWidth: .infinity)
                 }
                 .buttonStyle(RedButtonStyle(compact: true))
@@ -354,14 +354,14 @@ struct QuickReplyPanel: View {
                     runner.run(step: ReplyStep(kind: .quoteProposal), title: "Proposta em PDF", on: chat)
                 } label: {
                     Label("PDF", systemImage: "doc.text.fill")
-                        .font(.system(size: 13, weight: .semibold))
+                        .font(.system(size: sz(13), weight: .semibold))
                 }
                 .buttonStyle(DarkButtonStyle(compact: true))
                 .opacity(chat == nil || quote.lastProposal == nil ? 0.5 : 1)
                 .help(quote.lastProposal.map { "Enviar \($0.fileName)" } ?? "Gere a proposta na aba Orçamento")
             }
-            .padding(.horizontal, 10)
-            .padding(.bottom, 10)
+            .padding(.horizontal, sz(10))
+            .padding(.bottom, sz(10))
         }
     }
 }
@@ -376,34 +376,34 @@ private struct PanelReplyRow: View {
 
     var body: some View {
         Button(action: action) {
-            HStack(spacing: 10) {
+            HStack(spacing: sz(10)) {
                 Image(systemName: mainKind.symbol)
-                    .font(.system(size: 15, weight: .semibold))
+                    .font(.system(size: sz(15), weight: .semibold))
                     .foregroundStyle(Color(hex: store.category(id: reply.categoryId)?.colorHex ?? "#ff3345"))
-                    .frame(width: 32, height: 32)
+                    .frame(width: sz(32), height: sz(32))
                     .background(Theme.panelRaised)
-                    .clipShape(RoundedRectangle(cornerRadius: 8))
-                VStack(alignment: .leading, spacing: 2) {
+                    .clipShape(RoundedRectangle(cornerRadius: sz(8)))
+                VStack(alignment: .leading, spacing: sz(2)) {
                     Text(reply.title.isEmpty ? "Sem título" : reply.title)
-                        .font(.system(size: 14, weight: .semibold))
+                        .font(.system(size: sz(14), weight: .semibold))
                         .foregroundStyle(Theme.text)
                         .lineLimit(1)
                     Text(preview)
-                        .font(.system(size: 11.5))
+                        .font(.system(size: sz(11.5)))
                         .foregroundStyle(Theme.muted)
                         .lineLimit(1)
                 }
                 Spacer(minLength: 0)
                 if hovering && enabled {
                     Image(systemName: "paperplane.fill")
-                        .font(.system(size: 13))
+                        .font(.system(size: sz(13)))
                         .foregroundStyle(Theme.red)
                 }
             }
-            .padding(.horizontal, 8)
-            .padding(.vertical, 6)
+            .padding(.horizontal, sz(8))
+            .padding(.vertical, sz(6))
             .background(
-                RoundedRectangle(cornerRadius: 10)
+                RoundedRectangle(cornerRadius: sz(10))
                     .fill(hovering ? Theme.panelRaised : Color.clear)
             )
             .contentShape(Rectangle())
@@ -474,14 +474,14 @@ struct ColumnChips: View {
                 }
             }
         } label: {
-            HStack(spacing: 6) {
+            HStack(spacing: sz(6)) {
                 Image(systemName: "rectangle.split.3x1")
                     .foregroundStyle(Theme.muted)
                 if current.isEmpty {
                     Text("Adicionar ao Kanban").foregroundStyle(Theme.muted)
                 } else {
                     ForEach(current.prefix(2)) { column in
-                        HStack(spacing: 5) {
+                        HStack(spacing: sz(5)) {
                             ColorDot(hex: column.colorHex, size: 8)
                             Text(column.name).lineLimit(1)
                         }
@@ -489,15 +489,15 @@ struct ColumnChips: View {
                     if current.count > 2 { Text("+\(current.count - 2)") }
                 }
                 Spacer(minLength: 0)
-                Image(systemName: "chevron.down").font(.system(size: 10, weight: .bold))
+                Image(systemName: "chevron.down").font(.system(size: sz(10), weight: .bold))
             }
-            .font(.system(size: 12.5, weight: .semibold))
+            .font(.system(size: sz(12.5), weight: .semibold))
             .foregroundStyle(Theme.text)
-            .padding(.horizontal, 10)
-            .frame(height: 30)
+            .padding(.horizontal, sz(10))
+            .frame(height: sz(30))
             .frame(maxWidth: .infinity)
             .background(Theme.panelRaised)
-            .clipShape(RoundedRectangle(cornerRadius: 8))
+            .clipShape(RoundedRectangle(cornerRadius: sz(8)))
         }
     }
 }
@@ -508,16 +508,16 @@ struct NoteEditor: View {
     @State private var text = ""
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 10) {
+        VStack(alignment: .leading, spacing: sz(10)) {
             Text("Anotação · \(chat.name)").font(.headline).foregroundStyle(Theme.text)
             TextEditor(text: $text)
                 .scrollContentBackground(.hidden)
-                .padding(8)
+                .padding(sz(8))
                 .background(Theme.panelRaised)
-                .clipShape(RoundedRectangle(cornerRadius: 10))
+                .clipShape(RoundedRectangle(cornerRadius: sz(10)))
             Text("Salvo automaticamente, só neste iPad.").font(.caption).foregroundStyle(Theme.muted)
         }
-        .padding(16)
+        .padding(sz(16))
         .background(Theme.panel)
         .onAppear { text = store.note(forKeys: chat.keys)?.text ?? "" }
         .onChange(of: text) { value in store.setNote(value, for: chat) }

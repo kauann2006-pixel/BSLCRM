@@ -44,12 +44,12 @@ struct RedButtonStyle: ButtonStyle {
     var compact = false
     func makeBody(configuration: Configuration) -> some View {
         configuration.label
-            .font(.system(size: compact ? 14 : 15, weight: .semibold))
+            .font(.system(size: sz(compact ? 14 : 15), weight: .semibold))
             .foregroundStyle(.white)
-            .padding(.horizontal, compact ? 12 : 16)
-            .padding(.vertical, compact ? 7 : 10)
+            .padding(.horizontal, sz(compact ? 12 : 16))
+            .padding(.vertical, sz(compact ? 7 : 10))
             .background(Theme.redGradient.opacity(configuration.isPressed ? 0.75 : 1))
-            .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
+            .clipShape(RoundedRectangle(cornerRadius: sz(10), style: .continuous))
     }
 }
 
@@ -58,13 +58,13 @@ struct DarkButtonStyle: ButtonStyle {
     var compact = false
     func makeBody(configuration: Configuration) -> some View {
         configuration.label
-            .font(.system(size: compact ? 14 : 15, weight: .medium))
+            .font(.system(size: sz(compact ? 14 : 15), weight: .medium))
             .foregroundStyle(Theme.text)
-            .padding(.horizontal, compact ? 12 : 16)
-            .padding(.vertical, compact ? 7 : 10)
+            .padding(.horizontal, sz(compact ? 12 : 16))
+            .padding(.vertical, sz(compact ? 7 : 10))
             .background(Theme.panelRaised.opacity(configuration.isPressed ? 0.7 : 1))
-            .overlay(RoundedRectangle(cornerRadius: 10, style: .continuous).stroke(Theme.line))
-            .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
+            .overlay(RoundedRectangle(cornerRadius: sz(10), style: .continuous).stroke(Theme.line))
+            .clipShape(RoundedRectangle(cornerRadius: sz(10), style: .continuous))
     }
 }
 
@@ -102,16 +102,30 @@ final class ToastCenter: ObservableObject {
 struct ToastView: View {
     let toast: Toast
     var body: some View {
-        HStack(spacing: 10) {
+        HStack(spacing: sz(10)) {
             Image(systemName: toast.isError ? "exclamationmark.triangle.fill" : "checkmark.circle.fill")
                 .foregroundStyle(toast.isError ? Theme.red : Color(hex: "#35c759"))
-            Text(toast.message).foregroundStyle(Theme.text).font(.system(size: 15, weight: .medium))
+            Text(toast.message).foregroundStyle(Theme.text).font(.system(size: sz(15), weight: .medium))
         }
-        .padding(.horizontal, 18)
-        .padding(.vertical, 12)
+        .padding(.horizontal, sz(18))
+        .padding(.vertical, sz(12))
         .background(Theme.panelRaised)
         .overlay(Capsule().stroke(toast.isError ? Theme.red.opacity(0.6) : Theme.line))
         .clipShape(Capsule())
         .shadow(color: .black.opacity(0.4), radius: 16, y: 6)
     }
 }
+
+/// Tamanho da interface do app (Ajustes → Tamanho). 1 = 100%.
+enum UIScale {
+    static let key = "bsl.uiScale"
+    static let presets: [Double] = [0.8, 0.9, 1.0, 1.1, 1.2, 1.3]
+    static private(set) var factor: CGFloat = CGFloat(UserDefaults.standard.object(forKey: key) as? Double ?? 1)
+
+    static func apply(_ value: Double) {
+        factor = CGFloat(min(max(value, 0.6), 1.6))
+    }
+}
+
+/// Medida escalada pelo tamanho escolhido em Ajustes.
+func sz(_ value: CGFloat) -> CGFloat { value * UIScale.factor }

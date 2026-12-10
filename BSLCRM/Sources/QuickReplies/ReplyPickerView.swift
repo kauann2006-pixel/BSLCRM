@@ -17,21 +17,21 @@ struct ReplyPickerView: View {
                     .textInputAutocapitalization(.never)
                     .disableAutocorrection(true)
             }
-            .padding(10)
+            .padding(sz(10))
             .background(Theme.panelRaised)
-            .clipShape(RoundedRectangle(cornerRadius: 10))
-            .padding(12)
+            .clipShape(RoundedRectangle(cornerRadius: sz(10)))
+            .padding(sz(12))
 
             ScrollView(.horizontal, showsIndicators: false) {
-                HStack(spacing: 6) {
+                HStack(spacing: sz(6)) {
                     chip(nil, name: "Todas", color: "#ff3345")
                     ForEach(store.data.categories) { category in
                         chip(category.id, name: category.name, color: category.colorHex)
                     }
                 }
-                .padding(.horizontal, 12)
+                .padding(.horizontal, sz(12))
             }
-            .padding(.bottom, 8)
+            .padding(.bottom, sz(8))
 
             List {
                 ForEach(filtered) { reply in
@@ -63,14 +63,14 @@ struct ReplyPickerView: View {
         return Button {
             categoryId = id
         } label: {
-            HStack(spacing: 5) {
+            HStack(spacing: sz(5)) {
                 ColorDot(hex: color, size: 8)
                 Text(name).lineLimit(1)
             }
-            .font(.system(size: 12, weight: .semibold))
+            .font(.system(size: sz(12), weight: .semibold))
             .foregroundStyle(selected ? .white : Theme.text)
-            .padding(.horizontal, 10)
-            .padding(.vertical, 6)
+            .padding(.horizontal, sz(10))
+            .padding(.vertical, sz(6))
             .background(selected ? AnyShapeStyle(Theme.redGradient) : AnyShapeStyle(Theme.panelRaised))
             .clipShape(Capsule())
         }
@@ -84,30 +84,30 @@ struct ReplyRow: View {
     let reply: QuickReply
 
     var body: some View {
-        HStack(spacing: 10) {
-            RoundedRectangle(cornerRadius: 2)
+        HStack(spacing: sz(10)) {
+            RoundedRectangle(cornerRadius: sz(2))
                 .fill(Color(hex: store.category(id: reply.categoryId)?.colorHex ?? "#555555"))
-                .frame(width: 4, height: 34)
-            VStack(alignment: .leading, spacing: 3) {
+                .frame(width: sz(4), height: sz(34))
+            VStack(alignment: .leading, spacing: sz(3)) {
                 Text(reply.title.isEmpty ? "Sem título" : reply.title)
-                    .font(.system(size: 15, weight: .semibold))
+                    .font(.system(size: sz(15), weight: .semibold))
                     .foregroundStyle(Theme.text)
                     .lineLimit(1)
                 Text(preview)
-                    .font(.system(size: 12))
+                    .font(.system(size: sz(12)))
                     .foregroundStyle(Theme.muted)
                     .lineLimit(1)
             }
             Spacer()
-            HStack(spacing: 4) {
+            HStack(spacing: sz(4)) {
                 ForEach(Array(reply.steps.prefix(5).enumerated()), id: \.offset) { _, step in
                     Image(systemName: step.kind.symbol)
-                        .font(.system(size: 11))
+                        .font(.system(size: sz(11)))
                         .foregroundStyle(step.kind.sendsMessage ? Theme.red : Theme.muted)
                 }
             }
         }
-        .padding(.vertical, 4)
+        .padding(.vertical, sz(4))
         .contentShape(Rectangle())
     }
 

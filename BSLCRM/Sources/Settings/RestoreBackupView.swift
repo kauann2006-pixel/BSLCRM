@@ -17,13 +17,13 @@ struct RestoreBackupView: View {
     @State private var errorMessage: String?
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 16) {
-            HStack(spacing: 10) {
+        VStack(alignment: .leading, spacing: sz(16)) {
+            HStack(spacing: sz(10)) {
                 Image(systemName: "icloud.and.arrow.down.fill")
-                    .font(.system(size: 22, weight: .bold))
+                    .font(.system(size: sz(22), weight: .bold))
                     .foregroundStyle(Theme.red)
                 Text("Restaurar backup da BSL")
-                    .font(.system(size: 22, weight: .heavy))
+                    .font(.system(size: sz(22), weight: .heavy))
                     .foregroundStyle(Theme.text)
             }
 
@@ -35,18 +35,18 @@ struct RestoreBackupView: View {
                     .fixedSize(horizontal: false, vertical: true)
 
                 TextField("Código (ex.: ABCDE-FGHJK-LMNPQ-RSTUV)", text: $code)
-                    .font(.system(size: 20, weight: .bold, design: .monospaced))
+                    .font(.system(size: sz(20), weight: .bold, design: .monospaced))
                     .textInputAutocapitalization(.characters)
                     .disableAutocorrection(true)
-                    .padding(12)
+                    .padding(sz(12))
                     .background(Theme.panelRaised)
-                    .clipShape(RoundedRectangle(cornerRadius: 10))
+                    .clipShape(RoundedRectangle(cornerRadius: sz(10)))
                     .disabled(running)
 
                 if running {
-                    VStack(alignment: .leading, spacing: 6) {
+                    VStack(alignment: .leading, spacing: sz(6)) {
                         ProgressView(value: fraction).tint(Theme.red)
-                        Text(status).font(.system(size: 13)).foregroundStyle(Theme.muted)
+                        Text(status).font(.system(size: sz(13))).foregroundStyle(Theme.muted)
                         Text("Deixe o app aberto até terminar.").font(.caption).foregroundStyle(Theme.muted)
                     }
                 }
@@ -58,7 +58,7 @@ struct RestoreBackupView: View {
             if let errorMessage {
                 Label(errorMessage, systemImage: "exclamationmark.triangle.fill")
                     .foregroundStyle(Theme.red)
-                    .font(.system(size: 14, weight: .semibold))
+                    .font(.system(size: sz(14), weight: .semibold))
             }
 
             Spacer(minLength: 0)
@@ -81,8 +81,8 @@ struct RestoreBackupView: View {
                 .opacity(running || manifest == nil || BSLBackup.normalize(code).count != 20 ? 0.5 : 1)
             }
         }
-        .padding(24)
-        .frame(minWidth: 520, minHeight: 380)
+        .padding(sz(24))
+        .frame(minWidth: sz(520), minHeight: sz(380))
         .background(Theme.panel)
         .interactiveDismissDisabled(running)
         .task { await loadManifest() }

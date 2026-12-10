@@ -82,6 +82,7 @@ final class PortalController: NSObject, ObservableObject, WKNavigationDelegate, 
 
 struct PortalScreen: View {
     @ObservedObject var portal: PortalController
+    @AppStorage("bsl.pagesZoom") private var pagesZoom = 1.0
 
     var body: some View {
         ZStack(alignment: .bottomLeading) {
@@ -89,34 +90,38 @@ struct PortalScreen: View {
             if portal.isLoading {
                 ProgressView()
                     .tint(Theme.red)
-                    .padding(12)
+                    .padding(sz(12))
                     .background(Theme.panel.opacity(0.9))
                     .clipShape(Circle())
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
                     .allowsHitTesting(false)
             }
-            HStack(spacing: 2) {
+            HStack(spacing: sz(2)) {
                 control("chevron.backward", enabled: portal.canGoBack) { portal.webView.goBack() }
                 control("chevron.forward", enabled: portal.canGoForward) { portal.webView.goForward() }
                 control("arrow.clockwise", enabled: true) { portal.reload() }
                 control("house.fill", enabled: true) { portal.home() }
             }
-            .padding(4)
+            .padding(sz(4))
             .background(Theme.panel.opacity(0.95))
             .clipShape(Capsule())
             .overlay(Capsule().stroke(Theme.line))
             .shadow(color: .black.opacity(0.35), radius: 8, y: 3)
-            .padding(16)
+            .padding(sz(16))
         }
-        .onAppear { portal.startIfNeeded() }
+        .onAppear {
+            portal.webView.pageZoom = CGFloat(pagesZoom)
+            portal.startIfNeeded()
+        }
+        .onChange(of: pagesZoom) { portal.webView.pageZoom = CGFloat($0) }
     }
 
     private func control(_ symbol: String, enabled: Bool, action: @escaping () -> Void) -> some View {
         Button(action: action) {
             Image(systemName: symbol)
-                .font(.system(size: 15, weight: .semibold))
+                .font(.system(size: sz(15), weight: .semibold))
                 .foregroundStyle(enabled ? Theme.text : Theme.muted.opacity(0.4))
-                .frame(width: 38, height: 34)
+                .frame(width: sz(38), height: sz(34))
                 .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
