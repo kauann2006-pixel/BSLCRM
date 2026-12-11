@@ -1,14 +1,14 @@
 import Foundation
 import Security
 
-/// Chave da OpenAI guardada no Keychain do iPad (nunca no código, nunca mostrada de volta).
-enum OpenAIKey {
-    private static let service = "com.bsllight.bslcrm.openai"
-    private static let account = "api-key"
+/// Segredo guardado no Keychain do iPad (nunca no código, nunca mostrado de volta).
+struct KeychainSecret {
+    let service: String
+    private let account = "api-key"
 
-    static var isSet: Bool { load() != nil }
+    var isSet: Bool { load() != nil }
 
-    static func load() -> String? {
+    func load() -> String? {
         let query: [String: Any] = [kSecClass as String: kSecClassGenericPassword,
                                     kSecAttrService as String: service,
                                     kSecAttrAccount as String: account,
@@ -20,7 +20,8 @@ enum OpenAIKey {
         return key
     }
 
-    static func save(_ key: String) -> Bool {
+    @discardableResult
+    func save(_ key: String) -> Bool {
         delete()
         let trimmed = key.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmed.isEmpty else { return false }
@@ -32,12 +33,30 @@ enum OpenAIKey {
         return SecItemAdd(item as CFDictionary, nil) == errSecSuccess
     }
 
-    static func delete() {
+    func delete() {
         let query: [String: Any] = [kSecClass as String: kSecClassGenericPassword,
                                     kSecAttrService as String: service,
                                     kSecAttrAccount as String: account]
         SecItemDelete(query as CFDictionary)
     }
+}
+
+/// Chave da OpenAI (transcrição de áudio).
+enum OpenAIKey {
+    private static let secret = KeychainSecret(service: "com.bsllight.bslcrm.openai")
+    static var isSet: Bool { secret.isSet }
+    static func load() -> String? { secret.load() }
+    @discardableResult static func save(_ key: String) -> Bool { secret.save(key) }
+    static func delete() { secret.delete() }
+}
+
+/// Chave da Anthropic (Claude na aba Pedidos).
+enum AnthropicKey {
+    private static let secret = KeychainSecret(service: "com.bsllight.bslcrm.anthropic")
+    static var isSet: Bool { secret.isSet }
+    static func load() -> String? { secret.load() }
+    @discardableResult static func save(_ key: String) -> Bool { secret.save(key) }
+    static func delete() { secret.delete() }
 }
 
 /// Transcreve áudios do WhatsApp com a API da OpenAI e guarda o texto no iPad (não transcreve duas vezes).

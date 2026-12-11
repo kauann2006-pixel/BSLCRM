@@ -108,13 +108,14 @@ struct RootView: View {
     /// Descarrega os sites que não estão na tela (o login fica salvo; abrem de novo na próxima visita).
     private func unloadHiddenSites() {
         if navigation.section != .portal { cccPortal.unload(); openedSites.remove(.portal) }
-        if navigation.section != .orders { ordersPortal.unload(); openedSites.remove(.orders) }
+        // Com o Claude lançando um pedido, a aba Pedidos fica carregada.
+        if navigation.section != .orders && !OrderAgent.shared.running { ordersPortal.unload(); openedSites.remove(.orders) }
     }
 
     @ViewBuilder
     private func siteTab(_ section: AppSection, controller: PortalController) -> some View {
         if openedSites.contains(section) || navigation.section == section {
-            PortalScreen(portal: controller)
+            PortalScreen(portal: controller, showsAgent: section == .orders)
                 .opacity(navigation.section == section ? 1 : 0)
                 .allowsHitTesting(navigation.section == section)
                 .onAppear { openedSites.insert(section) }

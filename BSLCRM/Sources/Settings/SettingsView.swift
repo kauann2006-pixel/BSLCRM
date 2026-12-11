@@ -23,6 +23,8 @@ struct SettingsView: View {
     @State private var pickingBackupFolder = false
     @State private var openAIKeyInput = ""
     @State private var openAIKeySaved = OpenAIKey.isSet
+    @State private var anthropicKeyInput = ""
+    @State private var anthropicKeySaved = AnthropicKey.isSet
 
     var body: some View {
         ScrollView {
@@ -97,6 +99,42 @@ struct SettingsView: View {
                         TextField("ex.: BSL (vazio = só o nome)", text: $autoSaveSuffix)
                             .multilineTextAlignment(.trailing)
                             .frame(width: sz(240))
+                    }
+                }
+
+                card(title: "Claude nos Pedidos", symbol: "sparkles") {
+                    Text("Na aba Pedidos, o botão Claude abre uma conversa: você escreve ou dita o pedido e ele lança no site, parando para você confirmar antes de gravar/enviar. Usa a API da Anthropic, que é cobrada à parte da assinatura do Claude (crie a chave em console.anthropic.com → API Keys). A chave fica no Keychain do iPad e não aparece de novo.")
+                        .foregroundStyle(Theme.muted)
+                    if anthropicKeySaved {
+                        HStack {
+                            Label("Chave salva", systemImage: "checkmark.seal.fill").foregroundStyle(Theme.text)
+                            Spacer()
+                            Button(role: .destructive) {
+                                AnthropicKey.delete()
+                                anthropicKeySaved = false
+                            } label: { Label("Apagar chave", systemImage: "trash") }
+                            .buttonStyle(DarkButtonStyle())
+                        }
+                    } else {
+                        HStack {
+                            SecureField("Cole a chave da Anthropic (sk-ant-…)", text: $anthropicKeyInput)
+                                .textInputAutocapitalization(.never)
+                                .disableAutocorrection(true)
+                                .padding(sz(10))
+                                .background(Theme.panelRaised)
+                                .clipShape(RoundedRectangle(cornerRadius: sz(10)))
+                            Button {
+                                if AnthropicKey.save(anthropicKeyInput) {
+                                    anthropicKeySaved = true
+                                    anthropicKeyInput = ""
+                                    toasts.show("Chave da Anthropic salva.")
+                                } else {
+                                    toasts.show("Não consegui salvar a chave.", error: true)
+                                }
+                            } label: { Label("Salvar", systemImage: "key.fill") }
+                            .buttonStyle(RedButtonStyle())
+                            .disabled(anthropicKeyInput.trimmingCharacters(in: .whitespaces).isEmpty)
+                        }
                     }
                 }
 

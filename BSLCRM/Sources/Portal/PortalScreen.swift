@@ -138,9 +138,40 @@ final class PortalController: NSObject, ObservableObject, WKNavigationDelegate, 
 
 struct PortalScreen: View {
     @ObservedObject var portal: PortalController
+    /// Aba Pedidos: mostra o Claude que lança os pedidos.
+    var showsAgent = false
     @AppStorage("bsl.pagesZoom") private var pagesZoom = 1.0
+    @AppStorage("bsl.orderAgentOpen") private var agentOpen = false
 
     var body: some View {
+        HStack(spacing: 0) {
+            site
+                .overlay(alignment: .topTrailing) {
+                    if showsAgent && !agentOpen {
+                        Button {
+                            withAnimation(.easeOut(duration: 0.2)) { agentOpen = true }
+                        } label: {
+                            Label("Claude", systemImage: "sparkles")
+                                .font(.system(size: sz(14), weight: .bold))
+                        }
+                        .buttonStyle(RedButtonStyle(compact: true))
+                        .shadow(color: .black.opacity(0.35), radius: 8, y: 3)
+                        .padding(sz(14))
+                        .transition(.opacity)
+                    }
+                }
+            if showsAgent && agentOpen {
+                Rectangle().fill(Theme.line).frame(width: 1)
+                OrderAgentPanel {
+                    withAnimation(.easeOut(duration: 0.2)) { agentOpen = false }
+                }
+                .frame(width: sz(360))
+                .transition(.move(edge: .trailing))
+            }
+        }
+    }
+
+    private var site: some View {
         ZStack(alignment: .bottomLeading) {
             WebViewHost(webView: portal.webView, zoom: pagesZoom)
             if portal.isLoading {
