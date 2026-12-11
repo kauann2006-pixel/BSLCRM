@@ -48,13 +48,9 @@ struct VideosScreen: View {
         }
         .background(Theme.background)
         .overlay(alignment: .top) {
-            if let progress = runner.progress {
-                RunProgressBanner(progress: progress)
-                    .padding(.top, sz(76))
-                    .transition(.move(edge: .top).combined(with: .opacity))
-            }
+            RunJobsBanner()
+                .padding(.top, sz(76))
         }
-        .animation(.easeOut(duration: 0.2), value: runner.progress)
         .fileImporter(isPresented: $picking, allowedContentTypes: Self.archiveTypes) { result in
             guard case .success(let url) = result else { return }
             library.importArchive(url) { outcome in

@@ -1,7 +1,8 @@
 import Foundation
 import SwiftUI
 
-/// Executa respostas rápidas (sequências de passos) na conversa aberta.
+/// Executa respostas rápidas (sequências de passos). Conversas diferentes enviam ao mesmo tempo;
+/// na mesma conversa os envios entram em fila.
 @MainActor
 final class ReplyRunner: ObservableObject {
     static let shared = ReplyRunner()
@@ -46,13 +47,29 @@ final class ReplyRunner: ObservableObject {
         var errorDescription: String? { message }
     }
 
-    @Published private(set) var progress: Progress?
+    /// Um envio em andamento (uma resposta para uma conversa).
+    struct Job: Identifiable, Equatable {
+        let id: UUID
+        let chatKey: String
+        let chatName: String
+        var progress: Progress
+        /// Esperando terminar o envio anterior para a mesma conversa.
+        var waiting: Bool
+    }
+
+    /// Envios em andamento, em conversas diferentes ao mesmo tempo.
+    /// Na mesma conversa eles entram em fila (um termina, o outro começa).
+    @Published private(set) var jobs: [Job] = []
 
     private weak var whatsapp: WhatsAppController?
     private weak var store: DataStore?
     private weak var quote: QuoteController?
     private weak var toasts: ToastCenter?
-    private var task: Task<Void, Never>?
+    private var tasks: [UUID: Task<Void, Never>] = [:]
+    /// Último envio de cada conversa (o próximo espera por ele).
+    private var tailByChat: [String: Task<Void, Never>] = [:]
+    /// A imagem do orçamento sai de uma página só: um de cada vez.
+    private var quoteTail: Task<Void, Never>?
 
     func configure(whatsapp: WhatsAppController, store: DataStore, quote: QuoteController, toasts: ToastCenter) {
         self.whatsapp = whatsapp
@@ -61,39 +78,43 @@ final class ReplyRunner: ObservableObject {
         self.toasts = toasts
     }
 
-    var isRunning: Bool { progress != nil }
+    var isRunning: Bool { !jobs.isEmpty }
 
-    func cancel() {
-        task?.cancel()
-        task = nil
-        progress = nil
-        toasts?.show("Envio cancelado.")
+    func cancel(_ id: UUID) {
+        tasks[id]?.cancel()
+        tasks[id] = nil
+        if let job = jobs.first(where: { $0.id == id }) {
+            toasts?.show("Envio de \"\(job.progress.title)\" para \(job.chatName) cancelado.")
+        }
+        jobs.removeAll { $0.id == id }
     }
 
     func run(_ reply: QuickReply, on chat: ActiveChat) {
-        start(title: reply.title, onSuccess: {
-            let log = EventLog.shared
-            log.record(.reply, chat: chat, title: reply.title)
-        }) { runner in
-            try await runner.execute(reply: reply, chat: chat, depth: 0)
+        start(title: reply.title, chat: chat, onSuccess: {
+            EventLog.shared.record(.reply, chat: chat, title: reply.title)
+        }) { runner, job in
+            try await runner.execute(reply: reply, chat: chat, depth: 0, job: job)
         }
     }
 
     /// Envia um único passo (usado pelo botão "Colar orçamento").
     func run(step: ReplyStep, title: String, on chat: ActiveChat) {
-        start(title: title) { runner in
-            runner.progress = Progress(title: title, step: 1, total: 1, detail: step.kind.title,
-                                       estimates: [runner.estimate(step)])
-            try await runner.execute(step: step, chat: chat, depth: 0)
+        start(title: title, chat: chat) { runner, job in
+            runner.update(job) {
+                $0 = Progress(title: title, step: 1, total: 1, detail: step.kind.title, estimates: [runner.estimate(step)])
+            }
+            try await runner.execute(step: step, chat: chat, depth: 0, job: job)
         }
     }
 
     /// Envia um arquivo do iPad (aba Vídeos) para a conversa aberta.
     func sendLocalFile(_ url: URL, mime: String, isVideo: Bool, title: String, on chat: ActiveChat) {
         let size = (try? url.resourceValues(forKeys: [.fileSizeKey]).fileSize) ?? 0
-        start(title: title, onSuccess: { EventLog.shared.record(.video, chat: chat, title: title) }) { runner in
-            runner.progress = Progress(title: title, step: 1, total: 1, detail: isVideo ? "Vídeo" : "Imagem",
-                                       estimates: [2 + Double(size) / 1_000_000])
+        start(title: title, chat: chat, onSuccess: { EventLog.shared.record(.video, chat: chat, title: title) }) { runner, job in
+            runner.update(job) {
+                $0 = Progress(title: title, step: 1, total: 1, detail: isVideo ? "Vídeo" : "Imagem",
+                              estimates: [2 + Double(size) / 1_000_000])
+            }
             guard let whatsapp = runner.whatsapp else { throw RunError(message: "WhatsApp indisponível.") }
             let data = try Data(contentsOf: url, options: .mappedIfSafe)
             try Task.checkCancellation()
@@ -102,41 +123,78 @@ final class ReplyRunner: ObservableObject {
         }
     }
 
-    private func start(title: String, onSuccess: (() -> Void)? = nil,
-                       _ body: @escaping (ReplyRunner) async throws -> Void) {
-        guard !isRunning else {
-            toasts?.show("Aguarde: ainda estou enviando \"\(progress?.title ?? "")\".", error: true)
-            return
-        }
-        progress = Progress(title: title, step: 0, total: 1, detail: "Preparando…")
-        task = Task { [weak self] in
+    private func update(_ id: UUID, _ change: (inout Progress) -> Void) {
+        guard let index = jobs.firstIndex(where: { $0.id == id }) else { return }
+        change(&jobs[index].progress)
+    }
+
+    private func start(title: String, chat: ActiveChat, onSuccess: (() -> Void)? = nil,
+                       _ body: @escaping (ReplyRunner, UUID) async throws -> Void) {
+        let id = UUID()
+        let key = chat.keys.first ?? chat.storageId
+        let name = chat.firstName.isEmpty ? (chat.name.isEmpty ? "este contato" : chat.name) : chat.firstName
+        let previous = tailByChat[key]
+        jobs.append(Job(id: id, chatKey: key, chatName: name,
+                        progress: Progress(title: title, step: 0, total: 1,
+                                           detail: previous == nil ? "Preparando…" : "Na fila desta conversa…"),
+                        waiting: previous != nil))
+        let task = Task { [weak self] in
+            // Mesma conversa: espera o envio anterior terminar (as mensagens não se misturam).
+            _ = await previous?.value
             guard let self else { return }
+            if let index = self.jobs.firstIndex(where: { $0.id == id }) {
+                self.jobs[index].waiting = false
+                self.jobs[index].progress.detail = "Preparando…"
+                self.jobs[index].progress.stepStartedAt = Date()
+            }
             do {
-                try await body(self)
+                try Task.checkCancellation()
+                try await body(self, id)
                 if !Task.isCancelled {
-                    self.toasts?.show("\"\(title)\" enviado.")
+                    self.toasts?.show("\"\(title)\" enviado para \(name).")
                     onSuccess?()
                 }
             } catch is CancellationError {
             } catch {
-                if !Task.isCancelled { self.toasts?.show(error.localizedDescription, error: true) }
+                if !Task.isCancelled { self.toasts?.show("\(name): \(error.localizedDescription)", error: true) }
             }
-            self.progress = nil
-            self.task = nil
+            self.jobs.removeAll { $0.id == id }
+            self.tasks[id] = nil
         }
+        tasks[id] = task
+        tailByChat[key] = task
+        // Limpa a "cauda" da conversa quando o último envio dela acaba.
+        Task { [weak self] in
+            await task.value
+            if let self, self.tailByChat[key] == task { self.tailByChat[key] = nil }
+        }
+    }
+
+    /// Roda a geração da imagem do orçamento uma de cada vez (é uma página só).
+    private func serialQuote<T>(_ operation: @escaping () async throws -> T) async throws -> T {
+        let previous = quoteTail
+        let task = Task { @MainActor () async throws -> T in
+            _ = await previous?.value
+            return try await operation()
+        }
+        quoteTail = Task { _ = try? await task.value }
+        return try await task.value
     }
 
     // MARK: - Execução
 
-    private func execute(reply: QuickReply, chat: ActiveChat, depth: Int) async throws {
+    private func execute(reply: QuickReply, chat: ActiveChat, depth: Int, job: UUID) async throws {
         guard depth < 4 else { return }
         for (index, step) in reply.steps.enumerated() {
             try Task.checkCancellation()
             if depth == 0 {
-                progress = Progress(title: reply.title, step: index + 1, total: reply.steps.count, detail: step.kind.title,
-                                    estimates: reply.steps.map { estimate($0) })
+                let estimates = reply.steps.map { estimate($0) }
+                update(job) { progress in
+                    progress = Progress(title: reply.title, step: index + 1, total: reply.steps.count,
+                                        detail: step.kind.title, estimates: estimates)
+                }
             }
-            try await execute(step: step, chat: chat, depth: depth)
+            try await execute(step: step, chat: chat, depth: depth, job: job)
         }
     }
 
@@ -170,7 +228,7 @@ final class ReplyRunner: ObservableObject {
         try await Task.sleep(nanoseconds: UInt64(min(seconds, 600) * 1_000_000_000))
     }
 
-    private func execute(step: ReplyStep, chat: ActiveChat, depth: Int) async throws {
+    private func execute(step: ReplyStep, chat: ActiveChat, depth: Int, job: UUID) async throws {
         guard let whatsapp, let store else { throw RunError(message: "WhatsApp indisponível.") }
         try await pause(step.waitSeconds)
         try Task.checkCancellation()
@@ -210,7 +268,7 @@ final class ReplyRunner: ObservableObject {
 
         case .quoteImage:
             guard let quote else { throw RunError(message: "Orçamento indisponível.") }
-            let output = try await quote.renderCurrentQuoteImage()
+            let output = try await serialQuote { try await quote.renderCurrentQuoteImage() }
             try await whatsapp.sendFile(chatId: chatId, data: output.data, mime: output.mime, kind: "image",
                                         caption: text, typingSeconds: step.typingSeconds)
             await recordQuoteSent(.quote, chat: chat)
@@ -244,7 +302,7 @@ final class ReplyRunner: ObservableObject {
 
         case .runReply:
             if let reply = store.reply(id: step.replyId) {
-                try await execute(reply: reply, chat: chat, depth: depth + 1)
+                try await execute(reply: reply, chat: chat, depth: depth + 1, job: job)
             }
         }
     }

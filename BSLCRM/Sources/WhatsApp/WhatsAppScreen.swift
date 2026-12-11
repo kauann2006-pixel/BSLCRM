@@ -28,11 +28,8 @@ struct WhatsAppScreen: View {
                     .shadow(color: .black.opacity(0.4), radius: 10, y: 4)
                     .padding(.top, sz(12))
                 }
-                if let progress = runner.progress {
-                    RunProgressBanner(progress: progress)
-                        .padding(.top, sz(12))
-                        .transition(.move(edge: .top).combined(with: .opacity))
-                }
+                RunJobsBanner()
+                    .padding(.top, sz(12))
             }
             .overlay(alignment: .trailing) {
                 if !panelOpen {
@@ -62,7 +59,6 @@ struct WhatsAppScreen: View {
                 .transition(.move(edge: .trailing))
             }
         }
-        .animation(.easeOut(duration: 0.2), value: runner.progress)
         // PDFs e documentos abertos no WhatsApp: visualizador do iPad (botão OK fecha).
         .quickLookPreview($whatsapp.previewFile)
     }
@@ -86,26 +82,53 @@ private struct UnevenRoundedCorners: Shape {
     }
 }
 
+/// Envios em andamento, um embaixo do outro (cada conversa com o seu).
+struct RunJobsBanner: View {
+    @EnvironmentObject private var runner: ReplyRunner
+
+    var body: some View {
+        VStack(spacing: sz(6)) {
+            ForEach(runner.jobs) { job in
+                RunProgressBanner(job: job)
+                    .transition(.move(edge: .top).combined(with: .opacity))
+            }
+        }
+        .animation(.easeOut(duration: 0.2), value: runner.jobs.map(\.id))
+    }
+}
+
 struct RunProgressBanner: View {
     @EnvironmentObject private var runner: ReplyRunner
-    let progress: ReplyRunner.Progress
+    let job: ReplyRunner.Job
+
+    private var progress: ReplyRunner.Progress { job.progress }
 
     var body: some View {
         HStack(spacing: sz(12)) {
-            ProgressRing(progress: progress)
+            if job.waiting {
+                Image(systemName: "hourglass")
+                    .font(.system(size: sz(16), weight: .bold))
+                    .frame(width: sz(38), height: sz(38))
+            } else {
+                ProgressRing(progress: progress)
+            }
             VStack(alignment: .leading, spacing: sz(2)) {
-                Text("Enviando \"\(progress.title)\"").font(.system(size: sz(14), weight: .bold))
-                Text(progress.total > 1 ? "Passo \(progress.step) de \(progress.total) · \(progress.detail)" : progress.detail)
+                Text("\"\(progress.title)\" → \(job.chatName)")
+                    .font(.system(size: sz(14), weight: .bold))
+                    .lineLimit(1)
+                Text(progress.total > 1 && !job.waiting
+                     ? "Passo \(progress.step) de \(progress.total) · \(progress.detail)" : progress.detail)
                     .font(.system(size: sz(12)))
                     .foregroundStyle(.white.opacity(0.85))
+                    .lineLimit(1)
             }
-            Button("Cancelar") { runner.cancel() }
+            Button("Cancelar") { runner.cancel(job.id) }
                 .buttonStyle(DarkButtonStyle(compact: true))
         }
         .foregroundStyle(.white)
         .padding(.horizontal, sz(16))
         .padding(.vertical, sz(10))
-        .background(Theme.redGradient)
+        .background(job.waiting ? AnyShapeStyle(Color.black.opacity(0.85)) : AnyShapeStyle(Theme.redGradient))
         .clipShape(Capsule())
         .shadow(color: .black.opacity(0.35), radius: 12, y: 4)
     }
