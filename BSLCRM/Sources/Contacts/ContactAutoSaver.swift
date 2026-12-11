@@ -16,8 +16,6 @@ final class ContactAutoSaver {
     private weak var store: DataStore?
     private weak var whatsapp: WhatsAppController?
     private var subscription: AnyCancellable?
-    private var readySubscription: AnyCancellable?
-    private var renamed: Set<String> = []
     private var queue: [WhatsAppController.NewLead] = []
     private var working = false
     private var done: Set<String>
@@ -35,20 +33,6 @@ final class ContactAutoSaver {
         subscription = whatsapp.newLeads.receive(on: RunLoop.main).sink { [weak self] lead in
             self?.enqueue(lead)
         }
-        // WhatsApp pronto: corrige quem ficou salvo como "Cliente" por versões anteriores.
-        // Uma vez por abertura do app, 1 min depois (para não pesar enquanto o WhatsApp sincroniza).
-        readySubscription = whatsapp.$isReady.removeDuplicates().filter { $0 }.first()
-            .delay(for: .seconds(60), scheduler: RunLoop.main)
-            .sink { [weak self] _ in Task { await self?.repairNames() } }
-    }
-
-    /// Procura contatos que o app salvou como "Cliente…" e põe o nome do perfil. Devolve quantos entraram na fila.
-    @discardableResult
-    func repairNames() async -> Int {
-        guard Self.isEnabled, let whatsapp else { return 0 }
-        var count = 0
-        for lead in await whatsapp.autoNamedContacts() where enqueue(lead) { count += 1 }
-        return count
     }
 
     @discardableResult
@@ -57,12 +41,7 @@ final class ContactAutoSaver {
         let chat = lead.chat
         let key = chat.keys.first ?? chat.storageId
         guard !queue.contains(where: { $0.chat.keys.first == key }) else { return false }
-        if lead.savedAs != nil {
-            // Só corrige quem o próprio app salvou (não mexe em contato que você salvou como "Cliente").
-            guard chat.keys.contains(where: done.contains), !renamed.contains(key) else { return false }
-        } else {
-            guard !chat.keys.contains(where: done.contains) else { return false }
-        }
+        guard !chat.keys.contains(where: done.contains) else { return false }
         queue.append(lead)
         processNext()
         return true
@@ -82,7 +61,6 @@ final class ContactAutoSaver {
                 }
             }
             let chat = lead.chat
-            let key = chat.keys.first ?? chat.storageId
             var found = Self.firstName(from: lead.pushname)
             if found == nil {
                 // O nome do perfil às vezes chega uns segundos depois da mensagem.
@@ -92,17 +70,6 @@ final class ContactAutoSaver {
             // Sem nome não salva (nada de "Cliente"): tenta de novo na próxima mensagem dessa pessoa.
             guard let first = found ?? Self.firstName(from: chat.name) else { return }
             let segment = store.segment(forKeys: chat.keys)
-
-            if let savedAs = lead.savedAs {
-                let surname = segment ?? Self.surname(fromSaved: savedAs)
-                do {
-                    try await whatsapp.saveContact(chatId: chat.id, name: first, surname: surname)
-                    let full = [first, surname].compactMap { $0 }.joined(separator: " ")
-                    store.saveContactInfo(chat: chat, fullName: full, segment: segment)
-                    renamed.insert(key)
-                } catch {}
-                return
-            }
 
             if await whatsapp.isMyContact(chatId: chat.id) { markDone(chat); return }
             let suffix = UserDefaults.standard.string(forKey: Self.suffixKey)?
@@ -127,17 +94,10 @@ final class ContactAutoSaver {
         UserDefaults.standard.set(list, forKey: Self.doneKey)
     }
 
-    /// "Cliente Igreja" → "Igreja"; "Cliente" → nil.
-    static func surname(fromSaved saved: String) -> String? {
-        let rest = saved.split(separator: " ", maxSplits: 1).dropFirst().first
-            .map { $0.trimmingCharacters(in: .whitespaces) } ?? ""
-        return rest.isEmpty ? nil : rest
-    }
-
-    /// Primeiro nome: a primeira palavra com 2 letras ou mais e sem número, só com as letras
-    /// ("~João." → "João", "🌸Ana Paula" → "Ana", "Loja 2000" → "Loja"; "+55 49…" → nil).
     private static let titles: Set<String> = ["dr", "dra", "sr", "sra", "srta", "pr", "pra", "pastor", "pastora"]
 
+    /// Primeiro nome: a primeira palavra com 2 letras ou mais e sem número, só com as letras
+    /// ("~João." → "João", "🌸Ana Paula" → "Ana", "Dr. Pedro" → "Pedro"; "+55 49…" → nil).
     static func firstName(from text: String) -> String? {
         let words = text.split(whereSeparator: { $0.isWhitespace })
         for word in words.prefix(4) where !word.contains(where: \.isNumber) {

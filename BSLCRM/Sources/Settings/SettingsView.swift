@@ -21,7 +21,6 @@ struct SettingsView: View {
     @AppStorage(ContactAutoSaver.suffixKey) private var autoSaveSuffix = ""
     @ObservedObject private var backup = AutoBackup.shared
     @State private var pickingBackupFolder = false
-    @State private var repairStatus: String?
     @State private var openAIKeyInput = ""
     @State private var openAIKeySaved = OpenAIKey.isSet
 
@@ -98,25 +97,6 @@ struct SettingsView: View {
                         TextField("ex.: BSL (vazio = só o nome)", text: $autoSaveSuffix)
                             .multilineTextAlignment(.trailing)
                             .frame(width: sz(240))
-                    }
-                    HStack {
-                        Button {
-                            repairStatus = "Procurando…"
-                            Task {
-                                let count = await ContactAutoSaver.shared.repairNames()
-                                repairStatus = count == 0
-                                    ? "Nenhum contato \"Cliente\" com nome no perfil para corrigir."
-                                    : "Corrigindo \(count) contato\(count == 1 ? "" : "s")…"
-                            }
-                        } label: {
-                            Label("Corrigir contatos salvos como \"Cliente\"", systemImage: "wand.and.stars")
-                        }
-                        .buttonStyle(DarkButtonStyle())
-                        .disabled(!autoSaveContacts)
-                        Spacer()
-                    }
-                    if let repairStatus {
-                        Text(repairStatus).font(.system(size: sz(12))).foregroundStyle(Theme.muted)
                     }
                 }
 

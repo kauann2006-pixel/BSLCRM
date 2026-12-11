@@ -46,8 +46,6 @@ final class WhatsAppController: NSObject, ObservableObject {
     struct NewLead {
         let chat: ActiveChat
         let pushname: String
-        /// Nome com que já está salvo ("Cliente…"), quando é para corrigir em vez de salvar.
-        var savedAs: String? = nil
     }
     let newLeads = PassthroughSubject<NewLead, Never>()
 
@@ -246,15 +244,6 @@ final class WhatsAppController: NSObject, ObservableObject {
         (try? await call("profileName", ["chatId": chatId]) as? String) ?? ""
     }
 
-    /// Contatos salvos como "Cliente…" que já têm nome no perfil.
-    func autoNamedContacts() async -> [NewLead] {
-        guard let list = try? await call("autoNamedContacts", [:]) as? [[String: Any]] else { return [] }
-        return list.compactMap { item in
-            guard let chat = Self.chat(from: item["chat"]), !chat.isGroup else { return nil }
-            return NewLead(chat: chat, pushname: item["pushname"] as? String ?? "", savedAs: item["savedAs"] as? String)
-        }
-    }
-
     func isMyContact(chatId: String) async -> Bool {
         (try? await call("isMyContact", ["chatId": chatId]) as? Bool) ?? false
     }
@@ -280,8 +269,7 @@ final class WhatsAppController: NSObject, ObservableObject {
             }
         case "newLead":
             if let chat = Self.chat(from: body["chat"]), !chat.isGroup {
-                newLeads.send(NewLead(chat: chat, pushname: body["pushname"] as? String ?? "",
-                                      savedAs: body["savedAs"] as? String))
+                newLeads.send(NewLead(chat: chat, pushname: body["pushname"] as? String ?? ""))
             }
         default:
             break

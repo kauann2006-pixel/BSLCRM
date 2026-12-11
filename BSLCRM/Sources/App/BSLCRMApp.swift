@@ -29,6 +29,9 @@ enum AppSection: String, CaseIterable, Identifiable {
     case whatsapp, kanban, reports, replies, quote, videos, portal, orders, settings
     var id: String { rawValue }
 
+    /// Abas do menu da esquerda (Ajustes fica embaixo). O Kanban saiu do menu: não está em uso.
+    static let menu: [AppSection] = allCases.filter { $0 != .settings && $0 != .kanban }
+
     var title: String {
         switch self {
         case .whatsapp: return "WhatsApp"

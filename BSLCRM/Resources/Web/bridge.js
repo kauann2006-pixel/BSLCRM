@@ -117,16 +117,12 @@
   async function checkLead(chatId, msg) {
     let contact = null;
     try { contact = WPP.contact.get(chatId); } catch (_) {}
-    // Contato já salvo: só interessa se foi salvo como "Cliente" (sem nome) e agora dá para pôr o nome.
-    const savedAs = contact && contact.isMyContact ? String(contact.name || "") : null;
-    if (savedAs !== null && !AUTO_NAME.test(savedAs)) return;
+    if (contact && contact.isMyContact) return;
     const info = await chatInfo(WPP.chat.get(chatId) || { id: chatId, contact: contact || {} });
     if (!info) return;
-    post({ type: "newLead", chat: info, pushname: await profileName(chatId, msg), savedAs });
+    post({ type: "newLead", chat: info, pushname: await profileName(chatId, msg) });
   }
 
-  // Nome genérico que o app usava quando não achava o nome do perfil.
-  const AUTO_NAME = /^Cliente(\s|$)/;
   const looksLikePhone = s => /^[+\d\s().-]+$/.test(s);
   const cleanName = v => { const s = String(v || "").trim(); return s && !looksLikePhone(s) ? s : ""; };
   const tryGet = fn => { try { return fn(); } catch (_) { return undefined; } };
@@ -296,22 +292,6 @@
     async profileName({ chatId }) {
       await waitReady();
       return await profileName(await resolveChatId(chatId), null);
-    },
-
-    // Contatos salvos como "Cliente…" que já têm nome no perfil: para o app corrigir.
-    async autoNamedContacts() {
-      await waitReady();
-      const out = [];
-      for (const c of (await WPP.contact.list({ onlyMyContacts: true })) || []) {
-        const name = String(c.name || "");
-        if (!AUTO_NAME.test(name)) continue;
-        const id = serialize(c.id);
-        const pushname = await profileName(id, null);
-        if (!pushname) continue;
-        const info = await chatInfo(tryGet(() => WPP.chat.get(id)) || { id: c.id, contact: c });
-        if (info) out.push({ chat: info, pushname, savedAs: name });
-      }
-      return out;
     },
 
     async isMyContact({ chatId }) {

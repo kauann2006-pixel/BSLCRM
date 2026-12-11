@@ -233,7 +233,7 @@ private struct Sidebar: View {
                 .padding(.top, sz(14))
                 .padding(.bottom, sz(14))
 
-            ForEach(AppSection.allCases.filter { $0 != .settings }) { section in
+            ForEach(AppSection.menu) { section in
                 SidebarButton(section: section,
                               badge: section == .quote && (quote.lastImage != nil || quote.lastProposal != nil),
                               onSelect: onSelect)

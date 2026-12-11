@@ -156,7 +156,6 @@ struct QuickReplyPanel: View {
                     NoteEditor(chat: chat).frame(width: sz(360), height: sz(280))
                 }
             }
-            ColumnChips(chat: chat)
         }
         .padding(sz(10))
         .background(Theme.panelRaised.opacity(0.55))
