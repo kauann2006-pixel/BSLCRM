@@ -394,6 +394,41 @@ final class DataStore: ObservableObject {
     func deleteReply(id: String) {
         data.replies.removeAll { $0.id == id }
     }
+
+    /// Arrastar no painel: põe a resposta no lugar de outra e na mesma pasta (categoria) dela.
+    func moveReply(id: String, onto targetId: String) {
+        guard id != targetId,
+              let from = data.replies.firstIndex(where: { $0.id == id }),
+              let to = data.replies.firstIndex(where: { $0.id == targetId }) else { return }
+        var replies = data.replies
+        var item = replies.remove(at: from)
+        item.categoryId = replies.first(where: { $0.id == targetId })?.categoryId
+        guard let target = replies.firstIndex(where: { $0.id == targetId }) else { return }
+        // Descendo, fica depois do alvo; subindo, antes.
+        replies.insert(item, at: from < to ? target + 1 : target)
+        data.replies = replies
+    }
+
+    /// Arrastar para o título de uma pasta: a resposta vai para o começo dela.
+    func moveReply(id: String, toCategory categoryId: String?) {
+        guard let from = data.replies.firstIndex(where: { $0.id == id }) else { return }
+        let valid = categoryId.flatMap { category(id: $0)?.id }
+        let known = Set(data.categories.map(\.id))
+        let inFolder: (QuickReply) -> Bool = { reply in
+            if let valid { return reply.categoryId == valid }
+            return reply.categoryId.map { !known.contains($0) } ?? true
+        }
+        guard !inFolder(data.replies[from]) else { return } // já está nessa pasta
+        var replies = data.replies
+        var item = replies.remove(at: from)
+        item.categoryId = valid
+        if let first = replies.firstIndex(where: inFolder) {
+            replies.insert(item, at: first)
+        } else {
+            replies.append(item)
+        }
+        data.replies = replies
+    }
 }
 
 extension JSONEncoder {

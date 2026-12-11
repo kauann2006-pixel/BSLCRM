@@ -170,6 +170,75 @@
     try { await WPP.chat.markIsPaused(chatId); } catch (_) {}
   }
 
+  // ---- Transcrição embaixo do áudio --------------------------------------------------------
+  // O app manda o texto de cada áudio da conversa aberta; aqui ele vira uma caixinha embaixo do
+  // balão. O WhatsApp redesenha as mensagens ao rolar, então um observador recoloca as caixas.
+  const transcripts = new Map(); // id da mensagem → { state: "working" | "done" | "error", text }
+  let transcriptObserver = null;
+  let transcriptTimer = null;
+
+  function transcriptStyle() {
+    if (document.getElementById("bsl-transcript-style")) return;
+    const style = document.createElement("style");
+    style.id = "bsl-transcript-style";
+    style.textContent = [
+      ".bsl-transcript{display:block;box-sizing:border-box;max-width:100%;margin:6px 2px 2px;padding:6px 8px 4px;",
+      "border-top:1px solid rgba(127,127,127,.28);font-size:13.5px;line-height:1.38;color:inherit;",
+      "white-space:pre-wrap;word-break:break-word;-webkit-user-select:text;user-select:text}",
+      ".bsl-transcript::before{content:'Transcrição';display:block;margin-bottom:2px;font-size:11px;",
+      "font-weight:600;letter-spacing:.03em;text-transform:uppercase;opacity:.6}",
+      ".bsl-transcript[data-state=working]{opacity:.7;font-style:italic}",
+      ".bsl-transcript[data-state=error]{color:#e5484d;font-size:12.5px}",
+      ".bsl-transcript.bsl-loose{max-width:420px;margin:2px 64px 8px;border:0;border-radius:8px;",
+      "background:rgba(127,127,127,.14)}"
+    ].join("");
+    document.head.appendChild(style);
+  }
+
+  // O balão do áudio: subindo a partir da barra de progresso do áudio, o 1º bloco com fundo.
+  function audioBubble(row) {
+    const slider = row.querySelector('[role="slider"]');
+    let node = slider ? slider.parentElement : null;
+    while (node && node !== row) {
+      const bg = getComputedStyle(node).backgroundColor;
+      if (bg && bg !== "transparent" && bg !== "rgba(0, 0, 0, 0)" && node.offsetWidth >= 160) return node;
+      node = node.parentElement;
+    }
+    return null;
+  }
+
+  function paintTranscripts() {
+    transcriptTimer = null;
+    for (const [id, item] of transcripts) {
+      const row = document.querySelector('[data-id="' + CSS.escape(id) + '"]');
+      if (!row) continue;
+      let box = row.querySelector(".bsl-transcript");
+      if (!box) {
+        box = document.createElement("div");
+        box.className = "bsl-transcript";
+        const bubble = audioBubble(row);
+        if (bubble) bubble.appendChild(box);
+        else { box.classList.add("bsl-loose"); row.appendChild(box); }
+      }
+      if (box.dataset.state !== item.state) box.dataset.state = item.state;
+      if (box.textContent !== item.text) box.textContent = item.text;
+    }
+  }
+
+  function schedulePaint() {
+    if (!transcriptTimer) transcriptTimer = setTimeout(paintTranscripts, 250);
+  }
+
+  function watchTranscripts() {
+    if (transcripts.size && !transcriptObserver) {
+      transcriptObserver = new MutationObserver(schedulePaint);
+      transcriptObserver.observe(document.getElementById("app") || document.body, { childList: true, subtree: true });
+    } else if (!transcripts.size && transcriptObserver) {
+      transcriptObserver.disconnect();
+      transcriptObserver = null;
+    }
+  }
+
   window.BSL = {
     async status() {
       return { ready: isReady(), authenticated: isReady() && WPP.conn.isAuthenticated() };
@@ -305,6 +374,22 @@
         t: Number(msg.t || 0),
         duration: Number(msg.duration || 0)
       }));
+    },
+
+    // Textos dos áudios da conversa aberta (substitui a lista inteira).
+    setTranscripts({ items }) {
+      transcripts.clear();
+      for (const item of items || []) {
+        if (item && item.id) transcripts.set(item.id, { state: item.state || "done", text: String(item.text || "") });
+      }
+      for (const box of document.querySelectorAll(".bsl-transcript")) {
+        const row = box.closest("[data-id]");
+        if (!row || !transcripts.has(row.getAttribute("data-id"))) box.remove();
+      }
+      if (transcripts.size) transcriptStyle();
+      watchTranscripts();
+      paintTranscripts();
+      return true;
     },
 
     // Baixa a mídia de uma mensagem (áudio) e devolve { base64, mime }.

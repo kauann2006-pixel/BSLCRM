@@ -91,6 +91,12 @@ targets:
         NSMicrophoneUsageDescription: O WhatsApp usa o microfone para gravar áudios.
         NSPhotoLibraryUsageDescription: Para enviar fotos e vídeos nas conversas.
         NSPhotoLibraryAddUsageDescription: Para salvar imagens do orçamento e do WhatsApp.
+        # Tipo usado ao arrastar respostas rápidas no painel (não vira texto se cair no WhatsApp).
+        UTExportedTypeDeclarations:
+          - UTTypeIdentifier: com.bsllight.bslcrm.reply
+            UTTypeDescription: Resposta rápida do BSL CRM
+            UTTypeConformsTo:
+              - public.data
         UISupportedInterfaceOrientations~ipad:
           - UIInterfaceOrientationPortrait
           - UIInterfaceOrientationPortraitUpsideDown

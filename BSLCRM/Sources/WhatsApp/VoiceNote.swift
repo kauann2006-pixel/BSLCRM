@@ -155,7 +155,8 @@ enum VoiceNote {
             output.byteLength = 0
             let result = encoder.convert(to: output, error: &encodeError, withInputFrom: encodeInput)
             if result == .error {
-                throw encodeError ?? ConversionError(message: "Falha ao converter o áudio.")
+                if let encodeError { throw encodeError }
+                throw ConversionError(message: "Falha ao converter o áudio.")
             }
             if let descriptions = output.packetDescriptions {
                 for index in 0..<Int(output.packetCount) {

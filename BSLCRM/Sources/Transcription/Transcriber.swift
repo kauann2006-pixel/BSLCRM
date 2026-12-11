@@ -83,23 +83,37 @@ final class Transcriber: ObservableObject {
 
     struct TranscribeError: LocalizedError {
         let message: String
+        /// Chave recusada ou sem saldo: não adianta tentar os outros áudios agora.
+        var stopsAll = false
         var errorDescription: String? { message }
     }
 
+    /// Transcrições em andamento: o mesmo áudio pedido duas vezes (automático e botão) vai uma vez só.
+    private var inflight: [String: Task<String, Error>] = [:]
+
     func transcribe(messageId: String, whatsapp: WhatsAppController) async throws -> String {
         if let text = texts[messageId] { return text }
+        if let running = inflight[messageId] { return try await running.value }
         guard let key = OpenAIKey.load() else {
             throw TranscribeError(message: "Coloque a chave da OpenAI em Ajustes → Transcrição de áudio.")
         }
+        let task = Task { @MainActor () async throws -> String in
+            let audio = try await whatsapp.downloadMedia(messageId: messageId)
+            var text = try await Self.request(audio: audio.data, mime: audio.mime, key: key, model: "gpt-4o-transcribe")
+            if text == nil { text = try await Self.request(audio: audio.data, mime: audio.mime, key: key, model: "whisper-1") }
+            let result = (text ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+            return result.isEmpty ? "(áudio sem fala)" : result
+        }
+        inflight[messageId] = task
         working.insert(messageId)
-        defer { working.remove(messageId) }
-        let audio = try await whatsapp.downloadMedia(messageId: messageId)
-        var text = try await Self.request(audio: audio.data, mime: audio.mime, key: key, model: "gpt-4o-transcribe")
-        if text == nil { text = try await Self.request(audio: audio.data, mime: audio.mime, key: key, model: "whisper-1") }
-        let result = (text ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
-        texts[messageId] = result.isEmpty ? "(áudio sem fala)" : result
+        defer {
+            inflight[messageId] = nil
+            working.remove(messageId)
+        }
+        let result = try await task.value
+        texts[messageId] = result
         save()
-        return texts[messageId] ?? ""
+        return result
     }
 
     private func save() {
@@ -115,7 +129,10 @@ final class Transcriber: ObservableObject {
         let boundary = "bsl-\(UUID().uuidString)"
         request.setValue("Bearer \(key)", forHTTPHeaderField: "Authorization")
         request.setValue("multipart/form-data; boundary=\(boundary)", forHTTPHeaderField: "Content-Type")
-        let ext = mime.contains("mpeg") ? "mp3" : mime.contains("mp4") || mime.contains("m4a") ? "m4a" : "ogg"
+        // "audio/ogg; codecs=opus" → "audio/ogg": o ";" dentro do Content-Type da parte confunde o envio.
+        let mime = VoiceNote.baseMime(mime).lowercased()
+        let ext = mime.contains("mpeg") ? "mp3" : mime.contains("mp4") || mime.contains("m4a") ? "m4a"
+            : mime.contains("wav") ? "wav" : mime.contains("webm") ? "webm" : "ogg"
         var body = Data()
         func field(_ name: String, _ value: String) {
             body.append(Data("--\(boundary)\r\nContent-Disposition: form-data; name=\"\(name)\"\r\n\r\n\(value)\r\n".utf8))
@@ -135,8 +152,9 @@ final class Transcriber: ObservableObject {
         let message = ((json?["error"] as? [String: Any])?["message"] as? String) ?? "erro \(status)"
         if status == 404 || (status == 400 && message.lowercased().contains("model")) { return nil }
         switch status {
-        case 401: throw TranscribeError(message: "A chave da OpenAI não foi aceita. Confira em Ajustes → Transcrição de áudio.")
-        case 429: throw TranscribeError(message: "A OpenAI recusou por limite ou saldo: \(message)")
+        case 401: throw TranscribeError(message: "A chave da OpenAI não foi aceita. Confira em Ajustes → Transcrição de áudio.",
+                                        stopsAll: true)
+        case 429: throw TranscribeError(message: "A OpenAI recusou por limite ou saldo: \(message)", stopsAll: true)
         default: throw TranscribeError(message: "A OpenAI não transcreveu: \(message)")
         }
     }

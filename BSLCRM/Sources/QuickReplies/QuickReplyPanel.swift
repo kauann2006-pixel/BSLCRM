@@ -1,7 +1,9 @@
 import SwiftUI
+import UniformTypeIdentifiers
 
-/// Painel fixo do lado direito da conversa: respostas rápidas (um toque envia),
-/// Kanban, anotação e "Colar orçamento" da conversa aberta.
+/// Painel fixo do lado direito da conversa: respostas rápidas (um toque envia; o olho edita só
+/// para aquele envio; pastas por categoria que abrem e fecham; arrastar muda a ordem),
+/// anotação e "Colar orçamento" da conversa aberta.
 struct QuickReplyPanel: View {
     @EnvironmentObject private var store: DataStore
     @EnvironmentObject private var whatsapp: WhatsAppController
@@ -24,6 +26,18 @@ struct QuickReplyPanel: View {
     @State private var showNote = false
     @State private var showSaveContact = false
     @State private var usage = ReplyUsage.load()
+    /// Resposta aberta no olho ("Editar e enviar") e a conversa para onde ela vai.
+    @State private var previewing: PreviewTarget?
+    /// Resposta sendo arrastada.
+    @State private var dragging: String?
+    /// Pastas fechadas (ids das categorias, separados por vírgula).
+    @AppStorage("bsl.panelFoldersClosed") private var closedFolders = ""
+
+    struct PreviewTarget: Identifiable {
+        let reply: QuickReply
+        let chat: ActiveChat
+        var id: String { reply.id }
+    }
 
     var body: some View {
         VStack(spacing: 0) {
@@ -42,6 +56,11 @@ struct QuickReplyPanel: View {
         .overlay(alignment: .leading) { Rectangle().fill(Theme.line).frame(width: sz(1)) }
         .sheet(item: $editing) { reply in
             ReplyEditorView(reply: reply)
+        }
+        .sheet(item: $previewing) { target in
+            ReplySendPreview(reply: target.reply, chat: target.chat) {
+                usage = ReplyUsage.increment(target.reply.id)
+            }
         }
         .confirmationDialog("Apagar resposta rápida?", isPresented: Binding(get: { deleting != nil },
                                                                            set: { if !$0 { deleting = nil } }),
@@ -311,25 +330,57 @@ struct QuickReplyPanel: View {
         return list
     }
 
+    /// Arrastar só na lista completa e sem busca (como no WaSpeed: com filtro, a ordem não faz sentido).
+    private var canReorder: Bool { filter == .all && search.isEmpty }
+
+    private struct Folder: Identifiable {
+        let id: String
+        let name: String
+        let colorHex: String?
+        let categoryId: String?
+        let replies: [QuickReply]
+    }
+
+    /// Pastas = categorias, na ordem delas; "Sem categoria" por último.
+    private var folders: [Folder] {
+        let replies = store.data.replies
+        var result = store.data.categories.map { category in
+            Folder(id: category.id, name: category.name, colorHex: category.colorHex, categoryId: category.id,
+                   replies: replies.filter { $0.categoryId == category.id })
+        }
+        let known = Set(store.data.categories.map(\.id))
+        let loose = replies.filter { $0.categoryId.map { !known.contains($0) } ?? true }
+        if !loose.isEmpty {
+            result.append(Folder(id: "_sem", name: "Sem categoria", colorHex: nil, categoryId: nil, replies: loose))
+        }
+        return result
+    }
+
+    private var closed: Set<String> {
+        Set(closedFolders.split(separator: ",").map(String.init))
+    }
+
+    private func toggleFolder(_ id: String) {
+        var set = closed
+        if set.contains(id) { set.remove(id) } else { set.insert(id) }
+        closedFolders = set.sorted().joined(separator: ",")
+    }
+
     private var replyList: some View {
         let items = filtered
+        let grouped = canReorder && !store.data.categories.isEmpty
         return ScrollView {
             LazyVStack(spacing: sz(4)) {
-                ForEach(items) { reply in
-                    PanelReplyRow(reply: reply, enabled: whatsapp.activeChat != nil) {
-                        send(reply)
+                if grouped {
+                    let closedSet = closed
+                    ForEach(folders) { folder in
+                        folderHeader(folder, isClosed: closedSet.contains(folder.id))
+                        if !closedSet.contains(folder.id) {
+                            ForEach(folder.replies) { reply in row(reply) }
+                        }
                     }
-                    .contextMenu {
-                        Button { send(reply) } label: { Label("Enviar", systemImage: "paperplane.fill") }
-                        Button { editing = reply } label: { Label("Editar", systemImage: "pencil") }
-                        Button {
-                            var copy = reply
-                            copy.id = UUID().uuidString
-                            copy.title = reply.title + " (cópia)"
-                            store.upsert(copy)
-                        } label: { Label("Duplicar", systemImage: "plus.square.on.square") }
-                        Button(role: .destructive) { deleting = reply } label: { Label("Apagar", systemImage: "trash") }
-                    }
+                } else {
+                    ForEach(items) { reply in row(reply) }
                 }
                 if items.isEmpty {
                     VStack(spacing: sz(8)) {
@@ -340,10 +391,102 @@ struct QuickReplyPanel: View {
                     }
                     .frame(maxWidth: .infinity)
                     .padding(.top, sz(40))
+                } else if !canReorder {
+                    Text("Para arrastar e mudar a ordem, volte para Todas e limpe a busca.")
+                        .font(.system(size: sz(11)))
+                        .foregroundStyle(Theme.muted.opacity(0.8))
+                        .multilineTextAlignment(.center)
+                        .frame(maxWidth: .infinity)
+                        .padding(.top, sz(10))
                 }
             }
             .padding(sz(8))
         }
+        // Soltou fora de uma resposta: termina o arraste.
+        .onDrop(of: [ReplyDrag.type], isTargeted: nil) { _ in
+            dragging = nil
+            return true
+        }
+    }
+
+    private func folderHeader(_ folder: Folder, isClosed: Bool) -> some View {
+        Button {
+            withAnimation(.easeOut(duration: 0.15)) { toggleFolder(folder.id) }
+        } label: {
+            HStack(spacing: sz(7)) {
+                Image(systemName: "chevron.right")
+                    .font(.system(size: sz(10), weight: .bold))
+                    .foregroundStyle(Theme.muted)
+                    .rotationEffect(.degrees(isClosed ? 0 : 90))
+                Image(systemName: isClosed ? "folder.fill" : "folder")
+                    .font(.system(size: sz(13), weight: .semibold))
+                    .foregroundStyle(Color(hex: folder.colorHex ?? "#8a8f98"))
+                Text(folder.name)
+                    .font(.system(size: sz(12.5), weight: .bold))
+                    .foregroundStyle(Theme.text)
+                    .lineLimit(1)
+                Text("\(folder.replies.count)")
+                    .font(.system(size: sz(11), weight: .semibold))
+                    .foregroundStyle(Theme.muted)
+                Spacer(minLength: 0)
+            }
+            .padding(.horizontal, sz(8))
+            .frame(height: sz(30))
+            .background(RoundedRectangle(cornerRadius: sz(8)).fill(Theme.panelRaised.opacity(isClosed ? 0.35 : 0)))
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .padding(.top, sz(4))
+        // Arrastou para o título da pasta: a resposta entra nela.
+        .onDrop(of: [ReplyDrag.type], delegate: ReorderDrop(
+            onEnter: {
+                guard let dragging else { return }
+                withAnimation(.easeOut(duration: 0.15)) { store.moveReply(id: dragging, toCategory: folder.categoryId) }
+            },
+            onDrop: { dragging = nil }))
+    }
+
+    @ViewBuilder
+    private func row(_ reply: QuickReply) -> some View {
+        let base = PanelReplyRow(reply: reply, enabled: whatsapp.activeChat != nil,
+                                 lifted: dragging == reply.id,
+                                 onSend: { send(reply) },
+                                 onPreview: { preview(reply) })
+            .contextMenu {
+                Button { send(reply) } label: { Label("Enviar", systemImage: "paperplane.fill") }
+                Button { preview(reply) } label: { Label("Editar e enviar", systemImage: "eye") }
+                Button { editing = reply } label: { Label("Editar", systemImage: "pencil") }
+                Button {
+                    var copy = reply
+                    copy.id = UUID().uuidString
+                    copy.title = reply.title + " (cópia)"
+                    store.upsert(copy)
+                } label: { Label("Duplicar", systemImage: "plus.square.on.square") }
+                Button(role: .destructive) { deleting = reply } label: { Label("Apagar", systemImage: "trash") }
+            }
+        if canReorder {
+            base
+                .onDrag {
+                    dragging = reply.id
+                    return ReplyDrag.provider(reply.id)
+                }
+                .onDrop(of: [ReplyDrag.type], delegate: ReorderDrop(
+                    onEnter: {
+                        guard let dragging, dragging != reply.id else { return }
+                        withAnimation(.easeOut(duration: 0.15)) { store.moveReply(id: dragging, onto: reply.id) }
+                    },
+                    onDrop: { dragging = nil }))
+        } else {
+            base
+        }
+    }
+
+    private func preview(_ reply: QuickReply) {
+        guard let chat = whatsapp.activeChat else {
+            toasts.show("Abra uma conversa no WhatsApp primeiro", error: true)
+            return
+        }
+        previewing = PreviewTarget(reply: reply, chat: chat)
     }
 
     private func send(_ reply: QuickReply) {
@@ -394,49 +537,65 @@ struct QuickReplyPanel: View {
     }
 }
 
-/// Item da lista do painel: um toque envia na conversa aberta.
+/// Item da lista do painel: um toque envia na conversa aberta; o olho abre "Editar e enviar".
 private struct PanelReplyRow: View {
     @EnvironmentObject private var store: DataStore
     let reply: QuickReply
     let enabled: Bool
-    let action: () -> Void
+    /// Está sendo arrastada.
+    let lifted: Bool
+    let onSend: () -> Void
+    let onPreview: () -> Void
     @State private var hovering = false
 
     var body: some View {
-        Button(action: action) {
-            HStack(spacing: sz(10)) {
-                Image(systemName: mainKind.symbol)
-                    .font(.system(size: sz(15), weight: .semibold))
-                    .foregroundStyle(Color(hex: store.category(id: reply.categoryId)?.colorHex ?? "#ff3345"))
-                    .frame(width: sz(32), height: sz(32))
-                    .background(Theme.panelRaised)
-                    .clipShape(RoundedRectangle(cornerRadius: sz(8)))
-                VStack(alignment: .leading, spacing: sz(2)) {
-                    Text(reply.title.isEmpty ? "Sem título" : reply.title)
-                        .font(.system(size: sz(14), weight: .semibold))
-                        .foregroundStyle(Theme.text)
-                        .lineLimit(1)
-                    Text(preview)
-                        .font(.system(size: sz(11.5)))
-                        .foregroundStyle(Theme.muted)
-                        .lineLimit(1)
+        HStack(spacing: sz(2)) {
+            Button(action: onSend) {
+                HStack(spacing: sz(10)) {
+                    Image(systemName: mainKind.symbol)
+                        .font(.system(size: sz(15), weight: .semibold))
+                        .foregroundStyle(Color(hex: store.category(id: reply.categoryId)?.colorHex ?? "#ff3345"))
+                        .frame(width: sz(32), height: sz(32))
+                        .background(Theme.panelRaised)
+                        .clipShape(RoundedRectangle(cornerRadius: sz(8)))
+                    VStack(alignment: .leading, spacing: sz(2)) {
+                        Text(reply.title.isEmpty ? "Sem título" : reply.title)
+                            .font(.system(size: sz(14), weight: .semibold))
+                            .foregroundStyle(Theme.text)
+                            .lineLimit(1)
+                        Text(preview)
+                            .font(.system(size: sz(11.5)))
+                            .foregroundStyle(Theme.muted)
+                            .lineLimit(1)
+                    }
+                    Spacer(minLength: 0)
+                    if hovering && enabled {
+                        Image(systemName: "paperplane.fill")
+                            .font(.system(size: sz(13)))
+                            .foregroundStyle(Theme.red)
+                    }
                 }
-                Spacer(minLength: 0)
-                if hovering && enabled {
-                    Image(systemName: "paperplane.fill")
-                        .font(.system(size: sz(13)))
-                        .foregroundStyle(Theme.red)
-                }
+                .padding(.leading, sz(8))
+                .padding(.vertical, sz(6))
+                .contentShape(Rectangle())
             }
-            .padding(.horizontal, sz(8))
-            .padding(.vertical, sz(6))
-            .background(
-                RoundedRectangle(cornerRadius: sz(10))
-                    .fill(hovering ? Theme.panelRaised : Color.clear)
-            )
-            .contentShape(Rectangle())
+            .buttonStyle(.plain)
+
+            Button(action: onPreview) {
+                Image(systemName: "eye")
+                    .font(.system(size: sz(13), weight: .semibold))
+                    .foregroundStyle(hovering ? Theme.text : Theme.muted.opacity(0.75))
+                    .frame(width: sz(34), height: sz(40))
+                    .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .help("Ver e editar só para este envio")
         }
-        .buttonStyle(.plain)
+        .background(
+            RoundedRectangle(cornerRadius: sz(10))
+                .fill(lifted ? Theme.red.opacity(0.18) : hovering ? Theme.panelRaised : Color.clear)
+        )
+        .contentShape(RoundedRectangle(cornerRadius: sz(10)))
         .onHover { hovering = $0 }
     }
 
@@ -449,6 +608,33 @@ private struct PanelReplyRow: View {
             return text.replacingOccurrences(of: "\n", with: " ")
         }
         return reply.steps.map(\.kind.title).joined(separator: " → ")
+    }
+}
+
+/// Arrastar resposta: tipo próprio do app (não vira texto se cair no WhatsApp).
+enum ReplyDrag {
+    static let type = UTType(exportedAs: "com.bsllight.bslcrm.reply")
+
+    static func provider(_ id: String) -> NSItemProvider {
+        let provider = NSItemProvider()
+        provider.registerDataRepresentation(forTypeIdentifier: type.identifier, visibility: .ownProcess) { done in
+            done(Data(id.utf8), nil)
+            return nil
+        }
+        return provider
+    }
+}
+
+/// Reordena ao passar por cima (a lista anda junto com o dedo/mouse) e termina ao soltar.
+private struct ReorderDrop: DropDelegate {
+    let onEnter: () -> Void
+    let onDrop: () -> Void
+
+    func dropEntered(info: DropInfo) { onEnter() }
+    func dropUpdated(info: DropInfo) -> DropProposal? { DropProposal(operation: .move) }
+    func performDrop(info: DropInfo) -> Bool {
+        onDrop()
+        return true
     }
 }
 

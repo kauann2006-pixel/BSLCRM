@@ -187,6 +187,7 @@ private struct AppBootstrap: View {
                 CRMSync.attach(store: store, whatsapp: whatsapp, toasts: toasts)
                 ContactAutoSaver.shared.attach(store: store, whatsapp: whatsapp)
                 ChatInsights.shared.attach(whatsapp)
+                AudioTranscripts.shared.attach(whatsapp)
                 scheduleBackup()
             }
             .onChange(of: quote.notice) { notice in

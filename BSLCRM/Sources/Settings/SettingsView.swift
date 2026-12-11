@@ -23,6 +23,7 @@ struct SettingsView: View {
     @State private var pickingBackupFolder = false
     @State private var openAIKeyInput = ""
     @State private var openAIKeySaved = OpenAIKey.isSet
+    @AppStorage(AudioTranscripts.autoKey) private var autoTranscribe = true
     @State private var anthropicKeyInput = ""
     @State private var anthropicKeySaved = AnthropicKey.isSet
 
@@ -139,8 +140,17 @@ struct SettingsView: View {
                 }
 
                 card(title: "Transcrição de áudio", symbol: "waveform") {
-                    Text("Transcreve os áudios dos clientes com a OpenAI (painel da conversa → Áudios do cliente). O áudio vai para a OpenAI e o texto fica salvo só neste iPad. A chave fica guardada no Keychain do iPad e não aparece de novo.")
+                    Text("Transcreve os áudios dos clientes com a OpenAI e mostra o texto embaixo do áudio, na própria conversa (e no painel → Áudios do cliente). O áudio vai para a OpenAI e o texto fica salvo só neste iPad. A chave fica guardada no Keychain do iPad e não aparece de novo.")
                         .foregroundStyle(Theme.muted)
+                    Toggle(isOn: $autoTranscribe) {
+                        VStack(alignment: .leading, spacing: sz(2)) {
+                            Text("Transcrever sozinho").foregroundStyle(Theme.text)
+                            Text("Os últimos 10 áudios recebidos da conversa aberta, sem precisar tocar em nada.")
+                                .font(.system(size: sz(12))).foregroundStyle(Theme.muted)
+                        }
+                    }
+                    .tint(Theme.red)
+                    .onChange(of: autoTranscribe) { _ in AudioTranscripts.shared.settingsChanged() }
                     if openAIKeySaved {
                         HStack {
                             Label("Chave salva", systemImage: "checkmark.seal.fill").foregroundStyle(Theme.text)
@@ -148,6 +158,7 @@ struct SettingsView: View {
                             Button(role: .destructive) {
                                 OpenAIKey.delete()
                                 openAIKeySaved = false
+                                AudioTranscripts.shared.settingsChanged()
                             } label: { Label("Apagar chave", systemImage: "trash") }
                             .buttonStyle(DarkButtonStyle())
                         }
@@ -163,6 +174,7 @@ struct SettingsView: View {
                                 if OpenAIKey.save(openAIKeyInput) {
                                     openAIKeySaved = true
                                     openAIKeyInput = ""
+                                    AudioTranscripts.shared.settingsChanged()
                                     toasts.show("Chave da OpenAI salva.")
                                 } else {
                                     toasts.show("Não consegui salvar a chave.", error: true)

@@ -1,6 +1,6 @@
 # BSL CRM
 
-App para iPad da **BSL LIGHT**: WhatsApp Web com **Kanban CRM**, **respostas rápidas** e o
+App para iPad da **BSL LIGHT**: WhatsApp Web com **respostas rápidas** e o
 **Fazedor de Orçamento BSL** integrados, no visual preto e vermelho do Fazedor.
 Instalado pelo [SideStore](https://sidestore.io), sem Mac e sem conta paga de desenvolvedor.
 
@@ -12,7 +12,7 @@ Instalado pelo [SideStore](https://sidestore.io), sem Mac e sem conta paga de de
 
 | Aba | Função |
 | --- | --- |
-| **WhatsApp** | WhatsApp Web em tela cheia com o **painel de Respostas Rápidas à direita da conversa** (busca, filtros Todas / Mais usadas / Categoria / Tipo / Sem categoria; um toque envia). No painel também ficam a anotação do cliente, **Salvar contato** (como "Nome Segmento", ex.: "João Igreja"; quem não está salvo é salvo sozinho), **CNPJ encontrado na conversa** (Consultar abre a aba Cadastro), **Áudios do cliente** (transcrição pela OpenAI) e **Colar orçamento**. O painel pode ser escondido (⌘R mostra de novo). O menu da esquerda fica escondido e aparece ao passar o mouse na borda esquerda (ou tocando na borda). |
+| **WhatsApp** | WhatsApp Web em tela cheia com o **painel de Respostas Rápidas à direita da conversa** (busca, filtros Todas / Mais usadas / Categoria / Tipo / Sem categoria; um toque envia; o **olho** abre "Editar e enviar": muda textos e pula passos só naquele envio; em Todas as respostas ficam em **pastas por categoria** que abrem e fecham e dá para **arrastar** e mudar a ordem). A barra de envio fica na conversa do envio (várias conversas enviam ao mesmo tempo). Áudios vão como mensagem de voz (MP3/M4A são convertidos para OGG/Opus no iPad). No painel também ficam a anotação do cliente, **Salvar contato** (como "Nome Segmento", ex.: "João Igreja"; quem não está salvo é salvo sozinho), **CNPJ encontrado na conversa** (Consultar abre a aba Cadastro), **Áudios do cliente** e **Colar orçamento**. Com a chave da OpenAI, a **transcrição aparece embaixo de cada áudio** recebido na conversa. O painel pode ser escondido (⌘R mostra de novo). O menu da esquerda fica escondido e aparece ao passar o mouse na borda esquerda (ou tocando na borda). |
 | **Relatórios** | Leads novos, orçamentos enviados, fechados, perdidos, taxa de fechamento, leads por dia, respostas mais usadas, entradas por coluna e funil de agora. Período: hoje, 7 dias, 30 dias, este mês, mês passado. |
 | **Respostas** | Categorias e respostas rápidas em sequência: texto (com "digitando…"), áudio (com "gravando…"), imagem, vídeo, arquivo, contato, Pix, **orçamento**, mover no Kanban, etiquetas, marcar não lida. Variáveis: `#primeiroNome`, `#nome`, `#numero`. |
 | **Orçamento** | Fazedor de Orçamento BSL rodando dentro do app. Monte o orçamento e volte para a conversa: **Colar orçamento** envia a imagem na hora, sem baixar nem copiar. "Proposta em PDF" também fica pronta para colar. |
