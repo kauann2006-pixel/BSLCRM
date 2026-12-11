@@ -48,7 +48,7 @@ struct VideosScreen: View {
         }
         .background(Theme.background)
         .overlay(alignment: .top) {
-            RunJobsBanner()
+            RunJobsBanner(onlyActiveChat: false)
                 .padding(.top, sz(76))
         }
         .fileImporter(isPresented: $picking, allowedContentTypes: Self.archiveTypes) { result in

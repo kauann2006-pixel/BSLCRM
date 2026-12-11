@@ -69,6 +69,7 @@
   }
 
   const isPersonChat = id => !!id && !/@g\.us$|@broadcast$|@newsletter$|^status@/.test(id);
+  const uploads = new Map(); // envio → pedaços do arquivo vindos do app (putChunk)
 
   // Mensagem nova. Ao voltar para o app o WhatsApp entrega de uma vez tudo o que chegou enquanto
   // estava fora (às vezes centenas): por isso aqui só se faz o mínimo e o resto vai para uma fila
@@ -206,16 +207,48 @@
       return true;
     },
 
-    async sendFile({ chatId, dataUrl, kind, caption, filename, mimetype, typingSeconds }) {
+    // Arquivos chegam do app em pedaços (base64) e viram um Blob aqui.
+    putChunk({ id, part }) {
+      const binary = atob(part);
+      const bytes = new Uint8Array(binary.length);
+      for (let i = 0; i < binary.length; i++) bytes[i] = binary.charCodeAt(i);
+      if (!uploads.has(id)) uploads.set(id, { parts: [], at: Date.now() });
+      uploads.get(id).parts.push(bytes);
+      // Restos de envios abandonados (mais de 30 min) saem da memória.
+      for (const [key, value] of uploads) if (Date.now() - value.at > 1800000) uploads.delete(key);
+      return true;
+    },
+
+    dropUpload({ id }) {
+      uploads.delete(id);
+      return true;
+    },
+
+    async sendFile({ chatId, upload, dataUrl, kind, caption, filename, mimetype, typingSeconds, ptt, waveform }) {
+      let media = dataUrl;
+      if (upload) {
+        const pending = uploads.get(upload);
+        uploads.delete(upload);
+        if (!pending) throw new Error("O arquivo não chegou inteiro ao WhatsApp. Tente de novo.");
+        media = new Blob(pending.parts, { type: mimetype || "application/octet-stream" });
+      }
       await waitReady();
       const id = await resolveChatId(chatId);
-      await typing(id, typingSeconds, kind === "audio");
+      await typing(id, typingSeconds, kind === "audio" && ptt !== false);
       const options = { type: kind, createChat: true };
-      if (kind === "audio") options.isPtt = true;
+      if (kind === "audio") {
+        options.isPtt = ptt !== false;
+        options.waveform = waveform !== false;
+      }
       if (caption) options.caption = caption;
       if (filename) options.filename = filename;
       if (mimetype) options.mimetype = mimetype;
-      await WPP.chat.sendFileMessage(id, dataUrl, options);
+      const result = await WPP.chat.sendFileMessage(id, media, options);
+      const sent = result && result.sendMsgResult;
+      const status = sent && (sent.messageSendResult || sent);
+      if (typeof status === "string" && /^ERROR/i.test(status)) {
+        throw new Error("O WhatsApp recusou o arquivo (" + status + ").");
+      }
       return true;
     },
 

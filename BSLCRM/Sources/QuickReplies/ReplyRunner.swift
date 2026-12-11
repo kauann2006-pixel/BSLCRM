@@ -240,15 +240,30 @@ final class ReplyRunner: ObservableObject {
             guard let text, !text.isEmpty else { return }
             try await whatsapp.sendText(chatId: chatId, text: text, typingSeconds: step.typingSeconds)
 
-        case .audio, .image, .video, .document:
+        case .audio:
             guard let file = step.mediaFile,
-                  let data = try? Data(contentsOf: store.mediaFileURL(file)) else {
+                  FileManager.default.fileExists(atPath: store.mediaFileURL(file).path) else {
+                throw RunError(message: "Arquivo de mídia não encontrado nesta resposta.")
+            }
+            let mime = step.mediaMime ?? DataStore.mime(forExtension: (file as NSString).pathExtension.lowercased())
+            // Voz do WhatsApp é OGG/Opus: MP3/M4A são convertidos aqui (a 1ª vez; depois fica guardado).
+            update(job) { $0.detail = "Preparando o áudio…" }
+            let voice = try await VoiceNote.prepare(fileURL: store.mediaFileURL(file), mime: mime)
+            try Task.checkCancellation()
+            update(job) { $0.detail = step.kind.title }
+            try await whatsapp.sendFile(chatId: chatId, data: voice.data, mime: voice.mime, kind: "audio",
+                                        caption: text, filename: voice.isPtt ? nil : step.fileName,
+                                        typingSeconds: step.typingSeconds, ptt: voice.isPtt,
+                                        waveform: (voice.duration ?? .infinity) <= VoiceNote.waveformLimit)
+
+        case .image, .video, .document:
+            guard let file = step.mediaFile,
+                  let data = try? Data(contentsOf: store.mediaFileURL(file), options: .mappedIfSafe) else {
                 throw RunError(message: "Arquivo de mídia não encontrado nesta resposta.")
             }
             let mime = step.mediaMime ?? DataStore.mime(forExtension: (file as NSString).pathExtension.lowercased())
             let kind: String
             switch step.kind {
-            case .audio: kind = "audio"
             case .image: kind = "image"
             case .video: kind = "video"
             default: kind = "document"

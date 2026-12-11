@@ -83,17 +83,42 @@ private struct UnevenRoundedCorners: Shape {
 }
 
 /// Envios em andamento, um embaixo do outro (cada conversa com o seu).
+/// Barra de envio presa à conversa: mostra só os envios da conversa aberta.
+/// Os das outras conversas continuam rodando e aparecem só como um aviso pequeno.
 struct RunJobsBanner: View {
     @EnvironmentObject private var runner: ReplyRunner
+    @EnvironmentObject private var whatsapp: WhatsAppController
+    var onlyActiveChat = true
+
+    private var visible: [ReplyRunner.Job] {
+        guard onlyActiveChat else { return runner.jobs }
+        guard let keys = whatsapp.activeChat?.keys else { return [] }
+        return runner.jobs.filter { keys.contains($0.chatKey) }
+    }
 
     var body: some View {
+        let shown = visible
+        let others = runner.jobs.count - shown.count
         VStack(spacing: sz(6)) {
-            ForEach(runner.jobs) { job in
+            ForEach(shown) { job in
                 RunProgressBanner(job: job)
                     .transition(.move(edge: .top).combined(with: .opacity))
             }
+            if others > 0 {
+                HStack(spacing: sz(6)) {
+                    ProgressView().controlSize(.mini).tint(.white)
+                    Text(others == 1 ? "1 envio em outra conversa" : "\(others) envios em outras conversas")
+                        .font(.system(size: sz(12), weight: .semibold))
+                }
+                .foregroundStyle(.white)
+                .padding(.horizontal, sz(12))
+                .padding(.vertical, sz(6))
+                .background(Capsule().fill(Color.black.opacity(0.75)))
+                .transition(.opacity)
+            }
         }
-        .animation(.easeOut(duration: 0.2), value: runner.jobs.map(\.id))
+        .animation(.easeOut(duration: 0.2), value: shown.map(\.id))
+        .animation(.easeOut(duration: 0.2), value: others)
     }
 }
 

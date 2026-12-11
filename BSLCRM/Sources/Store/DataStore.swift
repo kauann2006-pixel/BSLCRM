@@ -38,10 +38,32 @@ final class DataStore: ObservableObject {
         mediaURL = media
         let file = base.appendingPathComponent("data.json")
         if let raw = try? Data(contentsOf: file), let decoded = try? JSONDecoder.bsl.decode(AppData.self, from: raw) {
-            data = Self.mergingOldPhones(decoded)
+            let merged = Self.mergingOldPhones(decoded)
+            let cleaned = Self.archivingKanbanCards(merged, in: base)
+            data = cleaned
+            // Tirou os cartões: regrava já, para a próxima abertura nem ler os 13 mil.
+            if Self.hasCards(merged), !Self.hasCards(cleaned) { Self.write(cleaned, to: file) }
         } else {
             data = .starter
         }
+    }
+
+    /// O Kanban saiu do app: os cartões (eram ~13 mil) não são mais carregados nem regravados a cada mudança.
+    /// Antes de tirar, guarda uma cópia das colunas com os cartões em kanban-arquivo.json (uma vez).
+    nonisolated private static func hasCards(_ data: AppData) -> Bool {
+        data.columns.contains { !$0.cards.isEmpty }
+    }
+
+    nonisolated static func archivingKanbanCards(_ input: AppData, in folder: URL) -> AppData {
+        guard hasCards(input) else { return input }
+        let archive = folder.appendingPathComponent("kanban-arquivo.json")
+        if !FileManager.default.fileExists(atPath: archive.path) {
+            guard let encoded = try? JSONEncoder.bsl.encode(input.columns),
+                  (try? encoded.write(to: archive, options: .atomic)) != nil else { return input }
+        }
+        var out = input
+        for i in out.columns.indices { out.columns[i].cards = [] }
+        return out
     }
 
     /// Conversa que entrou ou saiu de colunas (para etiquetas do WhatsApp e relatórios).
@@ -173,7 +195,7 @@ final class DataStore: ObservableObject {
 
     /// Substitui tudo pelos dados importados (apagando a mídia antiga não usada).
     func replaceAll(with newData: AppData) {
-        data = newData
+        data = Self.archivingKanbanCards(newData, in: baseURL)
         invalidateIndex()
         saveNow()
         cleanUnusedMedia()

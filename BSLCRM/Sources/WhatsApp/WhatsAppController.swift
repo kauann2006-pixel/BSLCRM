@@ -156,14 +156,39 @@ final class WhatsAppController: NSObject, ObservableObject {
     }
 
     /// Envia um arquivo (Data) como mídia.
+    /// Envia um arquivo. Ele vai para a página em pedaços (um texto único de dezenas de MB travava
+    /// e derrubava áudios e vídeos longos) e lá vira um arquivo de verdade antes de ir para o WhatsApp.
+    /// - Parameters:
+    ///   - ptt: áudio como mensagem de voz (só OGG/Opus chega certo assim).
+    ///   - waveform: deixar o WhatsApp Web desenhar as barrinhas do áudio (pesado em áudio longo).
     func sendFile(chatId: String, data: Data, mime: String, kind: String, caption: String? = nil,
-                  filename: String? = nil, typingSeconds: Double = 0) async throws {
-        let dataURL = "data:\(mime);base64," + data.base64EncodedString()
-        var args: [String: Any] = ["chatId": chatId, "dataUrl": dataURL, "kind": kind, "mimetype": mime,
-                                   "typingSeconds": typingSeconds]
-        if let caption, !caption.isEmpty { args["caption"] = caption }
-        if let filename { args["filename"] = filename }
-        try await call("sendFile", args)
+                  filename: String? = nil, typingSeconds: Double = 0,
+                  ptt: Bool = true, waveform: Bool = true) async throws {
+        let upload = UUID().uuidString
+        do {
+            try await sendChunks(of: data, upload: upload)
+            var args: [String: Any] = ["chatId": chatId, "upload": upload, "kind": kind, "mimetype": mime,
+                                       "typingSeconds": typingSeconds, "ptt": ptt, "waveform": waveform]
+            if let caption, !caption.isEmpty { args["caption"] = caption }
+            if let filename { args["filename"] = filename }
+            try await call("sendFile", args)
+        } catch {
+            _ = try? await call("dropUpload", ["id": upload])
+            throw error
+        }
+    }
+
+    /// Pedaços de 768 KB (múltiplo de 3: cada um vira base64 sem "=" no meio).
+    private func sendChunks(of data: Data, upload: String) async throws {
+        let size = 786_432
+        var offset = data.startIndex
+        repeat {
+            try Task.checkCancellation()
+            let end = min(offset + size, data.endIndex)
+            let part = data[offset..<end].base64EncodedString()
+            try await call("putChunk", ["id": upload, "part": part])
+            offset = end
+        } while offset < data.endIndex
     }
 
     func sendContact(chatId: String, contactId: String, name: String?) async throws {
