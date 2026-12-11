@@ -18,8 +18,8 @@ Instalado pelo [SideStore](https://sidestore.io), sem Mac e sem conta paga de de
 | **Orçamento** | Fazedor de Orçamento BSL rodando dentro do app. Monte o orçamento e volte para a conversa: **Colar orçamento** envia a imagem na hora, sem baixar nem copiar. "Proposta em PDF" também fica pronta para colar. |
 | **Vídeos** | Vídeos e fotos de painel importados de um **.zip ou .rar**. 1 toque mostra, 2 toques enviam na conversa aberta. |
 | **Cadastro** | Portal DF-e/CCC da SVRS (consulta de CNPJ). |
-| **Pedidos** | Site pedido.bsllight.com.br com o **Claude** ao lado: escreva ou dite o pedido e ele lança no site (API da Anthropic, ferramenta de navegador). Antes de clicar em botão que grava/envia, o app pede confirmação. Só navega em páginas da bsllight.com.br. |
-| **Ajustes** | Backup automático diário (pasta do iCloud Drive escolhida), contatos, chaves da Anthropic e da OpenAI (Keychain), importar da WaSpeed, conectar/desconectar o WhatsApp. |
+| **Pedidos** | Site pedido.bsllight.com.br com o **Assistente** (ChatGPT) ao lado: escreva ou dite o pedido e ele lança no site, lendo os campos da página aberta no app (API da OpenAI). Antes de clicar em botão que grava/envia, o app pede confirmação. Só navega em páginas da bsllight.com.br. |
+| **Ajustes** | Backup automático diário (pasta do iCloud Drive escolhida), contatos, chave da OpenAI (Keychain; transcrição e Assistente dos Pedidos), importar da WaSpeed, conectar/desconectar o WhatsApp. |
 
 ### Backup da BSL na nuvem
 O branch `backup-data` (pasta `backup/`) pode guardar um backup **criptografado com AES-256-GCM** (sem o código de 20 letras ninguém lê os dados). Quando existe, o app oferece **Restaurar backup da BSL** na abertura e em **Ajustes**. Para gerar: `python3 scripts/pack_backup.py <pasta com data.json e media/> <pasta temporária> backup "Nome do backup"`.

@@ -138,7 +138,7 @@ final class PortalController: NSObject, ObservableObject, WKNavigationDelegate, 
 
 struct PortalScreen: View {
     @ObservedObject var portal: PortalController
-    /// Aba Pedidos: mostra o Claude que lança os pedidos.
+    /// Aba Pedidos: mostra o assistente (ChatGPT) que lança os pedidos.
     var showsAgent = false
     @AppStorage("bsl.pagesZoom") private var pagesZoom = 1.0
     @AppStorage("bsl.orderAgentOpen") private var agentOpen = false
@@ -151,7 +151,7 @@ struct PortalScreen: View {
                         Button {
                             withAnimation(.easeOut(duration: 0.2)) { agentOpen = true }
                         } label: {
-                            Label("Claude", systemImage: "sparkles")
+                            Label("Assistente", systemImage: "sparkles")
                                 .font(.system(size: sz(14), weight: .bold))
                         }
                         .buttonStyle(RedButtonStyle(compact: true))

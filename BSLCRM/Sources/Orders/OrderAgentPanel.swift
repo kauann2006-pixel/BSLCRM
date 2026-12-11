@@ -1,6 +1,6 @@
 import SwiftUI
 
-/// Painel do Claude na aba Pedidos: conversa, o que ele está fazendo, e a confirmação antes de enviar.
+/// Painel do assistente (ChatGPT) na aba Pedidos: conversa, o que ele está fazendo, e a confirmação antes de enviar.
 struct OrderAgentPanel: View {
     @ObservedObject private var agent = OrderAgent.shared
     @State private var draft = ""
@@ -47,7 +47,7 @@ struct OrderAgentPanel: View {
         HStack(spacing: sz(8)) {
             Image(systemName: "sparkles").foregroundStyle(Theme.red)
             VStack(alignment: .leading, spacing: sz(1)) {
-                Text("Claude · Pedidos").font(.system(size: sz(15), weight: .bold)).foregroundStyle(Theme.text)
+                Text("Assistente · Pedidos").font(.system(size: sz(15), weight: .bold)).foregroundStyle(Theme.text)
                 if agent.costUSD > 0 {
                     Text(String(format: "≈ US$ %.2f nesta conversa", agent.costUSD))
                         .font(.system(size: sz(11))).foregroundStyle(Theme.muted)
@@ -75,8 +75,8 @@ struct OrderAgentPanel: View {
                 .font(.system(size: sz(12.5))).foregroundStyle(Theme.muted)
             Text("Antes de clicar no botão que grava ou envia o pedido, eu paro e peço sua confirmação.")
                 .font(.system(size: sz(12.5))).foregroundStyle(Theme.muted)
-            if !AnthropicKey.isSet {
-                Label("Falta a chave da Anthropic: Ajustes → Claude nos Pedidos.", systemImage: "key.fill")
+            if !OpenAIKey.isSet {
+                Label("Falta a chave da OpenAI: Ajustes → OpenAI (ChatGPT).", systemImage: "key.fill")
                     .font(.system(size: sz(12.5), weight: .semibold)).foregroundStyle(Theme.red)
             }
         }
@@ -127,7 +127,7 @@ struct OrderAgentPanel: View {
         VStack(alignment: .leading, spacing: sz(10)) {
             Label("Confirmar envio?", systemImage: "hand.raised.fill")
                 .font(.system(size: sz(14), weight: .bold)).foregroundStyle(Theme.text)
-            Text("O Claude quer clicar em “\(confirmation.label)”. Confira o pedido na tela antes.")
+            Text("O assistente quer clicar em “\(confirmation.label)”. Confira o pedido na tela antes.")
                 .font(.system(size: sz(12.5))).foregroundStyle(Theme.muted)
             HStack(spacing: sz(10)) {
                 Button("Não") { agent.answerConfirmation(false) }

@@ -108,7 +108,7 @@ struct RootView: View {
     /// Descarrega os sites que não estão na tela (o login fica salvo; abrem de novo na próxima visita).
     private func unloadHiddenSites() {
         if navigation.section != .portal { cccPortal.unload(); openedSites.remove(.portal) }
-        // Com o Claude lançando um pedido, a aba Pedidos fica carregada.
+        // Com o assistente lançando um pedido, a aba Pedidos fica carregada.
         if navigation.section != .orders && !OrderAgent.shared.running { ordersPortal.unload(); openedSites.remove(.orders) }
     }
 

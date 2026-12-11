@@ -3,12 +3,13 @@ import SwiftUI
 import UIKit
 import WebKit
 
-/// Claude na aba Pedidos: você escreve (ou dita) o pedido e ele preenche no site pedido.bsllight.com.br.
+/// Assistente na aba Pedidos: você escreve (ou dita) o pedido e ele preenche no site pedido.bsllight.com.br.
 ///
-/// Usa a API da Anthropic (Messages) com a ferramenta de navegador oficial (browser_toolset): o Claude
-/// pede ações (ler a página, clicar, preencher) e este app executa na página da aba Pedidos.
-/// O laço fica aqui no iPad porque as ações acontecem no site aberto no app, e porque antes de
-/// qualquer clique que grava ou envia o pedido o app para e pede a sua confirmação.
+/// Usa a API da OpenAI (Responses) com ferramentas de navegador definidas aqui: o modelo pede ações
+/// (ler a página, clicar, preencher) e este app executa na página da aba Pedidos, que está aberta
+/// dentro do app (nada roda no computador). Ele "enxerga" o site lendo os campos e botões da página
+/// e, quando precisa, por uma foto da tela. Antes de qualquer clique que grava ou envia o pedido,
+/// o app para e pede a sua confirmação.
 @MainActor
 final class OrderAgent: ObservableObject {
     static let shared = OrderAgent()
@@ -33,7 +34,11 @@ final class OrderAgent: ObservableObject {
 
     private let portal = PortalController.orders
     private var webView: WKWebView { portal.webView }
-    private var messages: [[String: Any]] = []
+    /// Resposta anterior (a OpenAI guarda o histórico; mandamos só o que é novo).
+    private var previousResponseId: String?
+    /// O que vai na próxima chamada: resultados das ações e/ou a mensagem nova.
+    private var pendingInput: [[String: Any]] = []
+    private var modelIndex = 0
     private var task: Task<Void, Never>?
     private var confirmContinuation: CheckedContinuation<Bool, Never>?
     private var reportedURL: String?
@@ -44,9 +49,9 @@ final class OrderAgent: ObservableObject {
         return source
     }()
 
-    static let model = "claude-opus-5-5"
-    private static let endpoint = URL(string: "https://api.anthropic.com/v1/messages")!
-    private static let tabId = "tab-1"
+    /// GPT-6.2 Sol: o equilibrado da OpenAI (inteligência x preço). Se a conta não tiver, tenta os outros.
+    static let models = ["gpt-6.2-sol", "gpt-6.2-astra", "gpt-6.1-terra"]
+    private static let endpoint = URL(string: "https://api.openai.com/v1/responses")!
     private static let maxSteps = 80
 
     // MARK: - Conversa
@@ -54,27 +59,20 @@ final class OrderAgent: ObservableObject {
     func send(_ text: String) {
         let text = text.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !text.isEmpty, !running else { return }
-        guard let key = AnthropicKey.load() else {
-            entries.append(Entry(kind: .error, text: "Falta a chave da Anthropic: Ajustes → Claude nos Pedidos."))
+        guard let key = OpenAIKey.load() else {
+            entries.append(Entry(kind: .error, text: "Falta a chave da OpenAI: Ajustes → OpenAI (ChatGPT)."))
             return
         }
         entries.append(Entry(kind: .user, text: text))
         var userText = text
-        if messages.isEmpty {
+        if previousResponseId == nil {
             let formatter = DateFormatter()
             formatter.locale = Locale(identifier: "pt_BR")
             formatter.dateFormat = "EEEE, dd/MM/yyyy"
             userText = "(Hoje é \(formatter.string(from: Date())).)\n\n" + text
         }
-        let block: [String: Any] = ["type": "text", "text": userText]
-        // Depois de um "Parar", a última mensagem já é do usuário (resultados interrompidos): junta nela.
-        if var last = messages.last, last["role"] as? String == "user", var content = last["content"] as? [[String: Any]] {
-            content.append(block)
-            last["content"] = content
-            messages[messages.count - 1] = last
-        } else {
-            messages.append(["role": "user", "content": [block]])
-        }
+        // Depois de um "Parar", os resultados interrompidos ainda estão em pendingInput: vão juntos.
+        pendingInput.append(["role": "user", "content": [["type": "input_text", "text": userText]]])
         portal.startIfNeeded()
         running = true
         task = Task { [weak self] in
@@ -91,7 +89,8 @@ final class OrderAgent: ObservableObject {
 
     func reset() {
         guard !running else { return }
-        messages = []
+        previousResponseId = nil
+        pendingInput = []
         entries = []
         costUSD = 0
         reportedURL = nil
@@ -116,75 +115,78 @@ final class OrderAgent: ObservableObject {
                 entries.append(Entry(kind: .info, text: "Parado."))
                 return
             } catch {
-                entries.append(Entry(kind: .error, text: error.localizedDescription))
+                entries.append(Entry(kind: .error, text: Self.message(from: error)))
                 return
             }
+            // Deu certo: o que foi mandado já está no histórico da OpenAI.
+            pendingInput = []
+            previousResponseId = response["id"] as? String
             addCost(response["usage"] as? [String: Any])
-            let content = response["content"] as? [[String: Any]] ?? []
-            // A resposta volta inteira para o histórico, sem mexer (inclusive os blocos de raciocínio).
-            messages.append(["role": "assistant", "content": content])
-            for block in content where block["type"] as? String == "text" {
-                let text = (block["text"] as? String ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
-                if !text.isEmpty { entries.append(Entry(kind: .assistant, text: text)) }
+            let output = response["output"] as? [[String: Any]] ?? []
+            var calls: [[String: Any]] = []
+            for item in output {
+                switch item["type"] as? String {
+                case "message":
+                    for part in item["content"] as? [[String: Any]] ?? [] {
+                        if part["type"] as? String == "refusal" {
+                            entries.append(Entry(kind: .error, text: "O modelo recusou: \(part["refusal"] as? String ?? "")"))
+                        }
+                        let text = (part["text"] as? String ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+                        if part["type"] as? String == "output_text", !text.isEmpty {
+                            entries.append(Entry(kind: .assistant, text: text))
+                        }
+                    }
+                case "function_call":
+                    calls.append(item)
+                default:
+                    break
+                }
             }
-            let stop = response["stop_reason"] as? String ?? ""
-            if stop == "refusal" {
-                entries.append(Entry(kind: .error, text: "O Claude não quis continuar este pedido. Tente explicar de outro jeito."))
-                return
-            }
-            if stop == "pause_turn" { continue }
-            let calls = content.filter { $0["type"] as? String == "tool_use" }
             if calls.isEmpty {
-                if stop == "max_tokens" {
-                    entries.append(Entry(kind: .error, text: "A resposta ficou longa demais e foi cortada. Peça para ele continuar."))
+                if response["status"] as? String == "incomplete" {
+                    entries.append(Entry(kind: .error, text: "A resposta foi cortada. Peça para ele continuar."))
                 }
                 return
             }
-            let results = await runCalls(calls)
-            messages.append(["role": "user", "content": results])
+            // Os resultados ficam guardados: se você parar no meio, vão junto com a próxima mensagem.
+            pendingInput = await runCalls(calls)
             if Task.isCancelled { entries.append(Entry(kind: .info, text: "Parado.")); return }
         }
         entries.append(Entry(kind: .info, text: "Muitos passos seguidos: parei aqui. Diga se é para continuar."))
     }
 
-    /// Executa as ações em ordem. Se uma falha, as seguintes não rodam (regra da ferramenta).
+    /// Executa as ações em ordem. Se uma falha, as seguintes não rodam.
     private func runCalls(_ calls: [[String: Any]]) async -> [[String: Any]] {
         var results: [[String: Any]] = []
         var failed = false
         for call in calls {
-            let id = call["id"] as? String ?? ""
+            let callId = call["call_id"] as? String ?? ""
             let name = call["name"] as? String ?? ""
-            let input = call["input"] as? [String: Any] ?? [:]
-            let isBrowser = call["toolset_name"] as? String == "browser"
-            var result: [String: Any] = ["type": "tool_result", "tool_use_id": id]
-            if isBrowser { result["toolset_name"] = "browser" }
+            let arguments = (call["arguments"] as? String).flatMap { $0.data(using: .utf8) }
+                .flatMap { try? JSONSerialization.jsonObject(with: $0) } as? [String: Any] ?? [:]
+            var output: Any
             if failed || Task.isCancelled {
-                result["content"] = Task.isCancelled && !failed
-                    ? "Error: stopped by the user." : "Not executed: an earlier action in this turn failed."
-                result["is_error"] = true
-            } else if !isBrowser {
-                result["content"] = "Error: unknown tool \(name)."
-                result["is_error"] = true
-                failed = true
+                output = Task.isCancelled && !failed
+                    ? "Erro: o usuário parou." : "Não executado: uma ação anterior deste turno falhou."
             } else {
                 do {
-                    result["content"] = try await execute(name: name, input: input)
+                    output = try await execute(name: name, input: arguments)
                 } catch {
                     let message = Self.message(from: error)
-                    result["content"] = message.hasPrefix("Error:") ? message : "Error: " + message
-                    result["is_error"] = true
+                    output = message.hasPrefix("Erro") ? message : "Erro: " + message
                     failed = true
                 }
             }
-            results.append(result)
+            results.append(["type": "function_call_output", "call_id": callId, "output": output])
         }
         return results
     }
 
     // MARK: - Ações no site
 
-    private func execute(name: String, input: [String: Any]) async throws -> [[String: Any]] {
-        var blocks: [[String: Any]] = []
+    /// Ação pedida pelo modelo. Devolve texto, ou texto + imagem (foto da tela).
+    private func execute(name: String, input: [String: Any]) async throws -> Any {
+        var result: Any
         switch name {
         case "navigate":
             let target = (input["url"] as? String ?? "").trimmingCharacters(in: .whitespaces)
@@ -196,81 +198,118 @@ final class OrderAgent: ObservableObject {
             default: webView.load(URLRequest(url: try Self.allowedURL(target)))
             }
             try await waitForLoad()
-            blocks.append(text("Navigated to \(webView.url?.absoluteString ?? target)"))
+            result = "Abriu \(webView.url?.absoluteString ?? target)"
 
-        case "screenshot":
-            note("Olhando a tela")
-            blocks.append(try await screenshotBlock(region: nil))
-
-        case "zoom":
-            note("Olhando de perto")
-            guard let region = (input["region"] as? [Any])?.compactMap({ ($0 as? NSNumber)?.doubleValue }),
-                  region.count == 4 else { throw AgentError("region must be [x0, y0, x1, y1]") }
-            blocks.append(try await screenshotBlock(region: region))
+        case "screenshot", "zoom":
+            var region: [Double]?
+            if name == "zoom" {
+                note("Olhando de perto")
+                let values = ["x0", "y0", "x1", "y1"].compactMap { (input[$0] as? NSNumber)?.doubleValue }
+                guard values.count == 4 else { throw AgentError("zoom precisa de x0, y0, x1, y1") }
+                region = values
+            } else {
+                note("Olhando a tela")
+            }
+            let image = try await screenshot(region: region)
+            result = [["type": "input_text", "text": image.caption],
+                      ["type": "input_image", "image_url": "data:image/jpeg;base64," + image.base64]]
 
         case "wait":
-            let seconds = min(max((input["duration"] as? NSNumber)?.doubleValue ?? 1, 0), 30)
+            let seconds = min(max((input["seconds"] as? NSNumber)?.doubleValue ?? 1, 0), 30)
             note("Esperando \(Int(seconds.rounded())) s")
             try await Task.sleep(nanoseconds: UInt64(seconds * 1_000_000_000))
-            blocks.append(text("Waited \(seconds) seconds"))
+            result = "Esperou \(seconds) s"
 
-        case "list_tabs":
-            // Só existe a aba do site de pedidos.
-            return [browserState(force: true) ?? [:]].filter { !$0.isEmpty }
-
-        case "left_click", "double_click", "triple_click", "right_click":
-            let target = input["target"] as? [String: Any] ?? [:]
+        case "click":
+            let target = try await Self.target(input)
             let info = try await js("inspect", ["target": target]) as? [String: Any] ?? [:]
             let label = info["label"] as? String ?? ""
             note("Clicando" + (label.isEmpty ? "" : " em “\(label)”"))
             if Self.needsConfirmation(label: label, submit: info["submit"] as? Bool ?? false) {
                 guard await askConfirmation(label: label.isEmpty ? "botão de envio" : label) else {
-                    throw AgentError("Error: the user did not authorize clicking \"\(label)\". Ask them what to change before trying again.")
+                    throw AgentError("Erro: o usuário NÃO autorizou clicar em \"\(label)\". Pergunte o que ele quer mudar antes de tentar de novo.")
                 }
             }
-            blocks.append(text(try await js(name == "right_click" ? "left_click" : name, input) as? String ?? "Clicked"))
+            let action = (input["double"] as? Bool ?? false) ? "double_click" : "left_click"
+            result = try await js(action, ["target": target]) as? String ?? "Clicou"
             try await settle()
 
         case "key":
-            let keys = input["text"] as? String ?? ""
+            let keys = input["keys"] as? String ?? ""
             note("Tecla \(keys)")
             if keys.lowercased().contains("enter") || keys.lowercased().contains("return"),
                let label = try await js("enter_target", [:]) as? String,
                Self.needsConfirmation(label: label, submit: true) {
                 guard await askConfirmation(label: label.isEmpty ? "enviar o formulário" : label) else {
-                    throw AgentError("Error: the user did not authorize submitting this form. Ask them what to change.")
+                    throw AgentError("Erro: o usuário NÃO autorizou enviar este formulário. Pergunte o que ele quer mudar.")
                 }
             }
-            blocks.append(text(try await js("key", input) as? String ?? "Pressed"))
+            result = try await js("key", ["text": keys]) as? String ?? "Apertou"
             try await settle()
 
-        case "read_page", "find", "get_page_text":
-            switch name {
-            case "find": note("Procurando “\(input["query"] as? String ?? "")”")
-            default: note("Lendo a página")
-            }
-            blocks.append(text(try await js(name, input) as? String ?? ""))
+        case "read_page":
+            note("Lendo a página")
+            var args: [String: Any] = ["filter": input["filter"] as? String ?? "interactive"]
+            if let ref = input["ref"] as? String, !ref.isEmpty { args["ref"] = ref }
+            result = try await js("read_page", args) as? String ?? ""
 
-        case "form_input":
+        case "find":
+            note("Procurando “\(input["query"] as? String ?? "")”")
+            result = try await js("find", ["query": input["query"] as? String ?? ""]) as? String ?? ""
+
+        case "get_page_text":
+            note("Lendo o texto da página")
+            result = try await js("get_page_text", [:]) as? String ?? ""
+
+        case "fill":
             let value = input["value"].map { "\($0)" } ?? ""
             note("Preenchendo: \(value)")
-            blocks.append(text(try await js(name, input) as? String ?? "Done"))
+            result = try await js("form_input", ["target": ["type": "ref", "ref": input["ref"] as? String ?? ""],
+                                                 "value": input["value"] ?? ""]) as? String ?? "Preenchido"
             try await settle(short: true)
 
-        case "type":
+        case "type_text":
             note("Digitando “\(input["text"] as? String ?? "")”")
-            blocks.append(text(try await js(name, input) as? String ?? "Typed"))
+            result = try await js("type", ["text": input["text"] as? String ?? ""]) as? String ?? "Digitou"
             try await settle(short: true)
 
-        case "hover", "scroll", "scroll_to":
-            if name != "hover" { note("Rolando a página") }
-            blocks.append(text(try await js(name, input) as? String ?? "Done"))
+        case "scroll":
+            note("Rolando a página")
+            var args: [String: Any] = ["scroll_direction": input["direction"] as? String ?? "down",
+                                       "scroll_amount": input["amount"] ?? 3]
+            if let ref = input["ref"] as? String, !ref.isEmpty {
+                args["target"] = ["type": "ref", "ref": ref]
+            } else {
+                let viewport = try await js("viewport", [:]) as? [String: Any]
+                let width = (viewport?["width"] as? NSNumber)?.doubleValue ?? 800
+                let height = (viewport?["height"] as? NSNumber)?.doubleValue ?? 600
+                args["target"] = ["type": "coordinate", "x": Int(width / 2), "y": Int(height / 2)]
+            }
+            result = try await js("scroll", args) as? String ?? "Rolou"
 
         default:
-            throw AgentError("Error: \(name) is not enabled in this environment.")
+            throw AgentError("Erro: a ferramenta \(name) não existe.")
         }
-        if let state = browserState(force: false) { blocks.append(state) }
-        return blocks
+        // Mudou de página: avisa o modelo.
+        if let change = pageChange() {
+            if var text = result as? String {
+                text += "\n" + change
+                result = text
+            } else if var parts = result as? [[String: Any]] {
+                parts.append(["type": "input_text", "text": change])
+                result = parts
+            }
+        }
+        return result
+    }
+
+    /// Alvo do clique: uma ref da leitura da página ou um ponto (x, y) da foto da tela.
+    private static func target(_ input: [String: Any]) async throws -> [String: Any] {
+        if let ref = input["ref"] as? String, !ref.isEmpty { return ["type": "ref", "ref": ref] }
+        if let x = (input["x"] as? NSNumber)?.doubleValue, let y = (input["y"] as? NSNumber)?.doubleValue {
+            return ["type": "coordinate", "x": x, "y": y]
+        }
+        throw AgentError("click precisa de ref ou de x e y")
     }
 
     /// Só o site de pedidos da BSL (é o que esta aba faz).
@@ -351,7 +390,7 @@ final class OrderAgent: ObservableObject {
     // MARK: - Tela (screenshot / zoom)
 
     /// Foto da página no tamanho do viewport (1 ponto da foto = 1 pixel do site), em JPEG.
-    private func screenshotBlock(region: [Double]?) async throws -> [String: Any] {
+    private func screenshot(region: [Double]?) async throws -> (base64: String, caption: String) {
         let viewport = try await js("viewport", [:]) as? [String: Any]
         let width = (viewport?["width"] as? NSNumber)?.doubleValue ?? webView.bounds.width
         let height = (viewport?["height"] as? NSNumber)?.doubleValue ?? webView.bounds.height
@@ -385,19 +424,22 @@ final class OrderAgent: ObservableObject {
             UIImage(cgImage: source).draw(in: CGRect(origin: .zero, size: outSize))
         }
         guard let data = image.jpegData(compressionQuality: 0.7) else { throw AgentError("Screenshot failed.") }
-        return ["type": "image", "source": ["type": "base64", "media_type": "image/jpeg", "data": data.base64EncodedString()]]
+        let caption = region == nil
+            ? "Foto da tela: \(Int(width))x\(Int(height)) (as coordenadas x, y desta foto valem para click)."
+            : "Zoom da região pedida (as coordenadas para click continuam as da tela inteira)."
+        return (data.base64EncodedString(), caption)
     }
 
     // MARK: - Estado da aba
 
-    private func browserState(force: Bool) -> [String: Any]? {
+    /// "Página: título — endereço", quando mudou desde a última vez.
+    private func pageChange() -> String? {
         let url = Self.sanitize(webView.url?.absoluteString ?? "about:blank")
         let title = Self.sanitize(webView.title ?? "")
-        guard force || url != reportedURL || title != reportedTitle else { return nil }
+        guard url != reportedURL || title != reportedTitle else { return nil }
         reportedURL = url
         reportedTitle = title
-        return ["type": "browser_state",
-                "tabs": [["tab_id": Self.tabId, "title": title, "url": url, "active": true]]]
+        return "Página atual: \(title.isEmpty ? "(sem título)" : title) — \(url)"
     }
 
     private static func sanitize(_ text: String) -> String {
@@ -409,28 +451,27 @@ final class OrderAgent: ObservableObject {
         return String(out)
     }
 
-    private func text(_ value: String) -> [String: Any] { ["type": "text", "text": value.isEmpty ? "Done" : value] }
-
-    /// Linha cinza no chat dizendo o que o Claude está fazendo.
+    /// Linha cinza no chat dizendo o que o assistente está fazendo.
     private func note(_ text: String) {
         let line = text.count > 90 ? String(text.prefix(89)) + "…" : text
         entries.append(Entry(kind: .action, text: line))
     }
 
-    // MARK: - API da Anthropic
+    // MARK: - API da OpenAI
 
-    private static let system = """
+    private static let instructions = """
     Você é o assistente de pedidos da BSL LIGHT (painéis de LED). Você trabalha dentro do app da empresa, \
     na aba Pedidos, que mostra o site de pedidos (pedido.bsllight.com.br) já com o login do usuário.
 
     O usuário descreve o pedido em português, do jeito que falaria (cliente, produtos/modelos, medidas, \
     quantidades, valores, pagamento, entrega, observações). Sua tarefa é lançar esse pedido no site usando \
-    a ferramenta de navegador.
+    as ferramentas de navegador.
 
     Como trabalhar:
-    - Comece lendo a página (read_page com filter "interactive" ou find). Prefira referências [ref_N] a \
-      coordenadas, e form_input para preencher campos e escolher opções. Use screenshot quando a estrutura \
-      da página não for clara.
+    - Comece lendo a página (read_page). Cada campo e botão vem com uma referência como ref_12: use essas \
+      referências em fill (preencher campo, escolher opção, marcar caixa) e em click. Use find para achar \
+      algo pelo nome. Use screenshot quando a estrutura não estiver clara; aí dá para clicar por x e y.
+    - Depois de clicar em algo que muda a página, leia a página de novo antes de continuar.
     - Se o site pedir login, peça para o usuário entrar na aba Pedidos e avisar quando estiver pronto.
     - Se faltar informação necessária, ou se algo não bater (cliente não encontrado, produto ou modelo \
       diferente, preço divergente), pergunte ao usuário de forma curta em vez de adivinhar.
@@ -445,69 +486,116 @@ final class OrderAgent: ObservableObject {
     No fim, diga o que foi lançado (número do pedido, se o site mostrar) ou o que ficou faltando.
     """
 
-    /// Ferramentas do navegador que este app executa (abas extras, arrastar e teclas presas ficam de fora).
-    private static let toolset: [String: Any] = [
-        "type": "browser_toolset_20260801",
-        "configs": [
-            "new_tab": ["enabled": false], "switch_tab": ["enabled": false], "close_tab": ["enabled": false],
-            "left_click_drag": ["enabled": false], "left_mouse_down": ["enabled": false],
-            "left_mouse_up": ["enabled": false], "mouse_move": ["enabled": false], "hold_key": ["enabled": false],
-            "middle_click": ["enabled": false], "right_click": ["enabled": false]
-        ]
+    private static func tool(_ name: String, _ description: String,
+                             _ properties: [String: Any] = [:], required: [String] = []) -> [String: Any] {
+        ["type": "function", "name": name, "description": description, "strict": false,
+         "parameters": ["type": "object", "properties": properties, "required": required,
+                        "additionalProperties": false]]
+    }
+
+    private static let tools: [[String: Any]] = [
+        tool("read_page", "Lê os campos, botões e textos da página, cada um com sua ref (ex.: ref_12).",
+             ["filter": ["type": "string", "enum": ["interactive", "visible", "all"],
+                         "description": "interactive = só campos e botões (padrão); visible = tudo que está na tela; all = a página inteira"],
+              "ref": ["type": "string", "description": "Ler só dentro deste elemento (opcional)."]]),
+        tool("find", "Procura campos, botões ou textos pelo nome e devolve as refs.",
+             ["query": ["type": "string", "description": "O que procurar, ex.: \"cliente\", \"quantidade\", \"salvar\"."]],
+             required: ["query"]),
+        tool("get_page_text", "Devolve o texto da página (para conferir valores, número do pedido, mensagens)."),
+        tool("fill", "Preenche um campo de texto, escolhe uma opção de lista ou marca/desmarca uma caixa.",
+             ["ref": ["type": "string", "description": "ref do campo, ex.: ref_12"],
+              "value": ["type": "string",
+                        "description": "Texto, opção da lista (valor ou nome exibido) ou \"true\"/\"false\" para caixas."]],
+             required: ["ref", "value"]),
+        tool("click", "Clica num botão, link ou item. Use ref (preferível) ou x e y da foto da tela.",
+             ["ref": ["type": "string"], "x": ["type": "number"], "y": ["type": "number"],
+              "double": ["type": "boolean", "description": "Clique duplo."]]),
+        tool("type_text", "Digita no campo que está com o foco (para campos de busca que sugerem enquanto digita).",
+             ["text": ["type": "string"]], required: ["text"]),
+        tool("key", "Aperta teclas, ex.: \"Enter\", \"Tab\", \"ArrowDown\", \"ctrl+a\", \"Backspace\".",
+             ["keys": ["type": "string"]], required: ["keys"]),
+        tool("scroll", "Rola a página (ou um elemento) para cima ou para baixo.",
+             ["direction": ["type": "string", "enum": ["up", "down", "left", "right"]],
+              "amount": ["type": "integer", "description": "1 a 10 (padrão 3)."],
+              "ref": ["type": "string", "description": "Rolar dentro deste elemento (opcional)."]],
+             required: ["direction"]),
+        tool("screenshot", "Tira uma foto da tela do site."),
+        tool("zoom", "Foto ampliada de uma região da tela (coordenadas da foto da tela inteira).",
+             ["x0": ["type": "number"], "y0": ["type": "number"], "x1": ["type": "number"], "y1": ["type": "number"]],
+             required: ["x0", "y0", "x1", "y1"]),
+        tool("navigate", "Abre um endereço do site da BSL (só bsllight.com.br), ou back / forward / reload.",
+             ["url": ["type": "string"]], required: ["url"]),
+        tool("wait", "Espera alguns segundos (página carregando).",
+             ["seconds": ["type": "number", "description": "1 a 30"]], required: ["seconds"])
     ]
 
     private func callAPI(apiKey: String) async throws -> [String: Any] {
-        let body: [String: Any] = [
-            "model": Self.model,
-            "max_tokens": 16000,
-            "system": Self.system,
-            "tools": [Self.toolset],
-            "messages": messages,
-            "output_config": ["effort": "medium"],
-            // Se o modelo recusar por engano, a própria API tenta de novo com o modelo indicado.
-            "fallbacks": "default",
-            // Cache automático: cada passo reaproveita o histórico (mais barato e mais rápido).
-            "cache_control": ["type": "ephemeral"]
-        ]
-        var request = URLRequest(url: Self.endpoint, timeoutInterval: 600)
-        request.httpMethod = "POST"
-        request.setValue("application/json", forHTTPHeaderField: "content-type")
-        request.setValue(apiKey, forHTTPHeaderField: "x-api-key")
-        request.setValue("2026-10-21", forHTTPHeaderField: "anthropic-version")
-        request.setValue("server-side-fallback-2026-07-01", forHTTPHeaderField: "anthropic-beta")
-        request.httpBody = try JSONSerialization.data(withJSONObject: body)
-
         var attempt = 0
         while true {
             try Task.checkCancellation()
+            var body: [String: Any] = [
+                "model": Self.models[min(modelIndex, Self.models.count - 1)],
+                "instructions": Self.instructions,
+                "tools": Self.tools,
+                "input": pendingInput,
+                "reasoning": ["effort": "medium"],
+                "max_output_tokens": 16000
+            ]
+            if let previousResponseId { body["previous_response_id"] = previousResponseId }
+            var request = URLRequest(url: Self.endpoint, timeoutInterval: 600)
+            request.httpMethod = "POST"
+            request.setValue("application/json", forHTTPHeaderField: "Content-Type")
+            request.setValue("Bearer \(apiKey)", forHTTPHeaderField: "Authorization")
+            request.httpBody = try JSONSerialization.data(withJSONObject: body)
+
             let (data, response) = try await URLSession.shared.data(for: request)
             let status = (response as? HTTPURLResponse)?.statusCode ?? 0
             let json = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any] ?? [:]
-            if status == 200 { return json }
-            let apiMessage = (json["error"] as? [String: Any])?["message"] as? String ?? ""
-            // Sobrecarga ou erro passageiro: tenta de novo algumas vezes.
-            if [429, 500, 502, 503, 529].contains(status), attempt < 3 {
+            if status == 200 {
+                if let error = json["error"] as? [String: Any], let message = error["message"] as? String {
+                    throw AgentError("Erro da OpenAI: \(message)")
+                }
+                return json
+            }
+            let error = json["error"] as? [String: Any]
+            let apiMessage = error?["message"] as? String ?? ""
+            let code = (error?["code"] as? String ?? "") + " " + apiMessage.lowercased()
+            // Modelo que esta conta não tem: tenta o próximo da lista.
+            if (status == 404 || status == 400), code.contains("model"), code.contains("not") || code.contains("exist"),
+               modelIndex < Self.models.count - 1 {
+                modelIndex += 1
+                continue
+            }
+            // Sobrecarga ou erro passageiro: tenta de novo algumas vezes (falta de saldo não adianta).
+            if [429, 500, 502, 503].contains(status), !code.contains("quota"), attempt < 3 {
                 attempt += 1
                 let retryAfter = (response as? HTTPURLResponse)?.value(forHTTPHeaderField: "retry-after").flatMap(Double.init) ?? 0
                 try await Task.sleep(nanoseconds: UInt64(max(retryAfter, Double(attempt) * 3) * 1_000_000_000))
                 continue
             }
             switch status {
-            case 401: throw AgentError("A chave da Anthropic não foi aceita. Confira em Ajustes → Claude nos Pedidos.")
-            case 402, 403: throw AgentError("A conta da Anthropic recusou (\(status)): \(apiMessage.isEmpty ? "confira créditos e permissões no console.anthropic.com" : apiMessage)")
-            case 429: throw AgentError("Limite de uso da Anthropic atingido. Espere um pouco e tente de novo.")
-            default: throw AgentError("Erro da API da Anthropic (\(status)): \(apiMessage.isEmpty ? "tente de novo" : apiMessage)")
+            case 401: throw AgentError("A chave da OpenAI não foi aceita. Confira em Ajustes → OpenAI (ChatGPT).")
+            case 429 where code.contains("quota"):
+                throw AgentError("A conta da OpenAI está sem saldo. Coloque créditos em platform.openai.com → Billing.")
+            case 429: throw AgentError("Limite de uso da OpenAI atingido. Espere um pouco e tente de novo.")
+            default: throw AgentError("Erro da OpenAI (\(status)): \(apiMessage.isEmpty ? "tente de novo" : apiMessage)")
             }
         }
     }
 
-    /// Preço do Claude Opus 5.5: US$ 4 por milhão de tokens de entrada, US$ 20 de saída
-    /// (cache: leitura US$ 0,20, gravação US$ 5).
+    /// Preço aproximado por milhão de tokens (entrada, entrada em cache, saída), em dólares.
+    private static let prices: [String: (Double, Double, Double)] = [
+        "gpt-6.2-sol": (2, 0.1, 10), "gpt-6.2-astra": (8, 0.4, 40), "gpt-6.1-terra": (1, 0.05, 5)
+    ]
+
     private func addCost(_ usage: [String: Any]?) {
         guard let usage else { return }
-        func n(_ key: String) -> Double { (usage[key] as? NSNumber)?.doubleValue ?? 0 }
-        costUSD += (n("input_tokens") * 4 + n("output_tokens") * 20 +
-                    n("cache_read_input_tokens") * 0.2 + n("cache_creation_input_tokens") * 5) / 1_000_000
+        let model = Self.models[min(modelIndex, Self.models.count - 1)]
+        let price = Self.prices[model] ?? (2, 0.1, 10)
+        let input = (usage["input_tokens"] as? NSNumber)?.doubleValue ?? 0
+        let cached = ((usage["input_tokens_details"] as? [String: Any])?["cached_tokens"] as? NSNumber)?.doubleValue ?? 0
+        let output = (usage["output_tokens"] as? NSNumber)?.doubleValue ?? 0
+        costUSD += ((input - cached) * price.0 + cached * price.1 + output * price.2) / 1_000_000
     }
 
     struct AgentError: LocalizedError {

@@ -50,15 +50,6 @@ enum OpenAIKey {
     static func delete() { secret.delete() }
 }
 
-/// Chave da Anthropic (Claude na aba Pedidos).
-enum AnthropicKey {
-    private static let secret = KeychainSecret(service: "com.bsllight.bslcrm.anthropic")
-    static var isSet: Bool { secret.isSet }
-    static func load() -> String? { secret.load() }
-    @discardableResult static func save(_ key: String) -> Bool { secret.save(key) }
-    static func delete() { secret.delete() }
-}
-
 /// Transcreve áudios do WhatsApp com a API da OpenAI e guarda o texto no iPad (não transcreve duas vezes).
 @MainActor
 final class Transcriber: ObservableObject {
