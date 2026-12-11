@@ -80,10 +80,45 @@
     if (fromMe) return;
     let contact = null;
     try { contact = WPP.contact.get(chatId); } catch (_) {}
-    if (contact && contact.isMyContact) return;
+    // Contato já salvo: só interessa se foi salvo como "Cliente" (sem nome) e agora dá para pôr o nome.
+    const savedAs = contact && contact.isMyContact ? String(contact.name || "") : null;
+    if (savedAs !== null && !AUTO_NAME.test(savedAs)) return;
     const info = await chatInfo(WPP.chat.get(chatId) || { id: chatId, contact: contact || {} });
     if (!info) return;
-    post({ type: "newLead", chat: info, pushname: String(msg.notifyName || (contact && contact.pushname) || "") });
+    post({ type: "newLead", chat: info, pushname: await profileName(chatId, msg), savedAs });
+  }
+
+  // Nome genérico que o app usava quando não achava o nome do perfil.
+  const AUTO_NAME = /^Cliente(\s|$)/;
+  const looksLikePhone = s => /^[+\d\s().-]+$/.test(s);
+  const cleanName = v => { const s = String(v || "").trim(); return s && !looksLikePhone(s) ? s : ""; };
+  const tryGet = fn => { try { return fn(); } catch (_) { return undefined; } };
+
+  // Nome do perfil do WhatsApp (pushname). Procura na mensagem e no contato pelo número e pelo lid,
+  // porque o WhatsApp guarda o contato ora num, ora no outro.
+  async function profileName(chatId, msg) {
+    const found = [];
+    if (msg) {
+      found.push(msg.notifyName);
+      const sender = tryGet(() => msg.senderObj);
+      if (sender) found.push(sender.pushname, sender.verifiedName);
+    }
+    const ids = [chatId];
+    try {
+      const entry = WPP.contact.getPnLidEntry ? await WPP.contact.getPnLidEntry(chatId) : null;
+      if (entry) {
+        ids.push(serialize(entry.phoneNumber), serialize(entry.lid));
+        if (entry.contact) found.push(entry.contact.pushname, entry.contact.verifiedName);
+      }
+    } catch (_) {}
+    for (const id of ids) {
+      const c = id ? tryGet(() => WPP.contact.get(id)) : null;
+      if (c) found.push(c.pushname, c.notifyName, c.verifiedName);
+    }
+    const chat = tryGet(() => WPP.chat.get(chatId));
+    if (chat && chat.contact) found.push(chat.contact.pushname, chat.contact.verifiedName);
+    for (const v of found) { const s = cleanName(v); if (s) return s; }
+    return "";
   }
 
   function messageText(msg) {
@@ -221,6 +256,27 @@
     },
 
     // O número já está salvo nos contatos?
+    async profileName({ chatId }) {
+      await waitReady();
+      return await profileName(await resolveChatId(chatId), null);
+    },
+
+    // Contatos salvos como "Cliente…" que já têm nome no perfil: para o app corrigir.
+    async autoNamedContacts() {
+      await waitReady();
+      const out = [];
+      for (const c of (await WPP.contact.list({ onlyMyContacts: true })) || []) {
+        const name = String(c.name || "");
+        if (!AUTO_NAME.test(name)) continue;
+        const id = serialize(c.id);
+        const pushname = await profileName(id, null);
+        if (!pushname) continue;
+        const info = await chatInfo(tryGet(() => WPP.chat.get(id)) || { id: c.id, contact: c });
+        if (info) out.push({ chat: info, pushname, savedAs: name });
+      }
+      return out;
+    },
+
     async isMyContact({ chatId }) {
       await waitReady();
       const contact = WPP.contact.get(await resolveChatId(chatId));
