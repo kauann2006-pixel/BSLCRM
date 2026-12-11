@@ -5,7 +5,6 @@ import UIKit
 /// para uma mudança pequena não redesenhar o app inteiro.
 struct RootView: View {
     @EnvironmentObject private var navigation: AppNavigation
-    @Environment(\.scenePhase) private var scenePhase
     /// Some da aba Cadastro/Pedidos há mais de 5 min: o site é descarregado para liberar memória.
     @State private var unloadTask: Task<Void, Never>?
 
@@ -97,8 +96,9 @@ struct RootView: View {
                 unloadHiddenSites()
             }
         }
-        .onChange(of: scenePhase) { phase in
-            if phase == .background { unloadHiddenSites() }
+        // Notificação em vez de scenePhase: trocar de app não redesenha a tela inteira.
+        .onReceive(NotificationCenter.default.publisher(for: UIApplication.didEnterBackgroundNotification)) { _ in
+            unloadHiddenSites()
         }
         .onReceive(NotificationCenter.default.publisher(for: UIApplication.didReceiveMemoryWarningNotification)) { _ in
             unloadHiddenSites()
@@ -173,7 +173,6 @@ private struct ToastOverlay: View {
 
 /// Liga as peças do app na abertura e repassa os avisos do Orçamento. Não desenha nada.
 private struct AppBootstrap: View {
-    @Environment(\.scenePhase) private var scenePhase
     @EnvironmentObject private var videos: VideoLibrary
     @EnvironmentObject private var toasts: ToastCenter
     @EnvironmentObject private var quote: QuoteController
@@ -195,13 +194,14 @@ private struct AppBootstrap: View {
                     quote.notice = nil
                 }
             }
-            // Fora da tela: para mídia tocando e solta as miniaturas da memória.
-            .onChange(of: scenePhase) { phase in
-                if phase == .background {
-                    whatsapp.pauseMedia()
-                    videos.releaseMemory()
-                }
-                if phase == .active { scheduleBackup() }
+            // Fora da tela: grava o que mudou, para mídia tocando e solta as miniaturas da memória.
+            .onReceive(NotificationCenter.default.publisher(for: UIApplication.didEnterBackgroundNotification)) { _ in
+                store.saveInBackground()
+                whatsapp.pauseMedia()
+                videos.releaseMemory()
+            }
+            .onReceive(NotificationCenter.default.publisher(for: UIApplication.willEnterForegroundNotification)) { _ in
+                scheduleBackup()
             }
             .onReceive(NotificationCenter.default.publisher(for: UIApplication.didReceiveMemoryWarningNotification)) { _ in
                 videos.releaseMemory()

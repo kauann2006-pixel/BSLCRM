@@ -36,8 +36,9 @@ final class ContactAutoSaver {
             self?.enqueue(lead)
         }
         // WhatsApp pronto: corrige quem ficou salvo como "Cliente" por versões anteriores.
-        readySubscription = whatsapp.$isReady.removeDuplicates().filter { $0 }
-            .delay(for: .seconds(15), scheduler: RunLoop.main)
+        // Uma vez por abertura do app, 1 min depois (para não pesar enquanto o WhatsApp sincroniza).
+        readySubscription = whatsapp.$isReady.removeDuplicates().filter { $0 }.first()
+            .delay(for: .seconds(60), scheduler: RunLoop.main)
             .sink { [weak self] _ in Task { await self?.repairNames() } }
     }
 

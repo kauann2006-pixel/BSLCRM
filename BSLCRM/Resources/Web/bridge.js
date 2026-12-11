@@ -60,7 +60,7 @@
       try { WPP.on("conn.authenticated", () => post({ type: "auth", authenticated: true })); } catch (_) {}
       try { WPP.on("conn.logout", () => post({ type: "auth", authenticated: false })); } catch (_) {}
       try { WPP.on("conn.main_ready", () => { post({ type: "auth", authenticated: true }); emitActive(); }); } catch (_) {}
-      try { WPP.on("chat.new_message", msg => { onNewMessage(msg).catch(() => {}); }); } catch (_) {}
+      try { WPP.on("chat.new_message", msg => { try { onNewMessage(msg); } catch (_) {} }); } catch (_) {}
       emitActive();
     };
     if (isReady()) onReady();
@@ -70,14 +70,51 @@
 
   const isPersonChat = id => !!id && !/@g\.us$|@broadcast$|@newsletter$|^status@/.test(id);
 
-  // Mensagem nova: avisa o app (conversa aberta atualiza áudios/CNPJ; quem não é contato pode ser salvo).
-  async function onNewMessage(msg) {
+  // Mensagem nova. Ao voltar para o app o WhatsApp entrega de uma vez tudo o que chegou enquanto
+  // estava fora (às vezes centenas): por isso aqui só se faz o mínimo e o resto vai para uma fila
+  // que anda devagar, para a página e o app não travarem.
+  const leadQueue = [];
+  const leadSeen = new Map(); // conversa → quando foi olhada (não repete em 3 min)
+  let leadWorking = false;
+
+  function onNewMessage(msg) {
     if (!msg || !msg.id) return;
     const chatId = serialize(msg.id.remote) || serialize(msg.from);
     if (!isPersonChat(chatId)) return;
     const fromMe = !!msg.id.fromMe;
-    post({ type: "message", chatId, fromMe, kind: msg.type || "" });
+    // Só a conversa aberta interessa ao painel (áudios e CNPJ).
+    const active = tryGet(() => serialize(WPP.chat.getActiveChat().id));
+    if (active && active === chatId) schedulePanelPing(chatId, fromMe, msg.type || "");
     if (fromMe) return;
+    const now = Date.now();
+    const last = leadSeen.get(chatId);
+    if (last && now - last < 3 * 60 * 1000) return;
+    leadSeen.set(chatId, now);
+    if (leadSeen.size > 3000) leadSeen.clear();
+    leadQueue.push({ chatId, msg });
+    if (!leadWorking) runLeadQueue();
+  }
+
+  let panelTimer = null;
+  function schedulePanelPing(chatId, fromMe, kind) {
+    clearTimeout(panelTimer);
+    panelTimer = setTimeout(() => post({ type: "message", chatId, fromMe, kind }), 600);
+  }
+
+  async function runLeadQueue() {
+    leadWorking = true;
+    try {
+      while (leadQueue.length) {
+        const { chatId, msg } = leadQueue.shift();
+        try { await checkLead(chatId, msg); } catch (_) {}
+        await sleep(leadQueue.length > 5 ? 400 : 150);
+      }
+    } finally {
+      leadWorking = false;
+    }
+  }
+
+  async function checkLead(chatId, msg) {
     let contact = null;
     try { contact = WPP.contact.get(chatId); } catch (_) {}
     // Contato já salvo: só interessa se foi salvo como "Cliente" (sem nome) e agora dá para pôr o nome.

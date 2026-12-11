@@ -1,5 +1,6 @@
 import Foundation
 import SwiftUI
+import UIKit
 
 /// Guarda tudo do app (Kanban, respostas rápidas, anotações) no próprio iPad.
 /// Arquivos: Application Support/BSLCRM/data.json e a pasta Media/.
@@ -19,6 +20,8 @@ final class DataStore: ObservableObject {
     let mediaURL: URL
     private var dataURL: URL { baseURL.appendingPathComponent("data.json") }
     private var saveTask: Task<Void, Never>?
+    /// Há mudança ainda não gravada.
+    private var dirty = false
     private var cachedIndex: [String: [String]]? // chave da conversa → ids de coluna
     private var indexSignature: [String] = []
     /// id do cartão → chave (evita refazer a conta do número a cada mudança).
@@ -80,22 +83,48 @@ final class DataStore: ObservableObject {
     // MARK: - Persistência
 
     private func scheduleSave() {
+        dirty = true
         saveTask?.cancel()
         saveTask = Task { [weak self] in
             try? await Task.sleep(nanoseconds: 1_000_000_000)
             guard !Task.isCancelled, let self else { return }
+            self.dirty = false
             let snapshot = self.data
             let url = self.dataURL
             self.saveQueue.async { Self.write(snapshot, to: url) }
         }
     }
 
-    /// Salva já (app indo para segundo plano, restauração). Espera a gravação terminar.
+    /// Salva já e espera a gravação terminar (restauração de backup).
     func saveNow() {
         saveTask?.cancel()
+        dirty = false
         let snapshot = data
         let url = dataURL
         saveQueue.sync { Self.write(snapshot, to: url) }
+    }
+
+    /// App indo para segundo plano: grava o que falta fora da tela principal (só se mudou algo),
+    /// pedindo ao iPad uns segundos para terminar. Antes isto gravava tudo travando a tela
+    /// na saída e de novo na volta.
+    func saveInBackground() {
+        guard dirty else { return }
+        saveTask?.cancel()
+        dirty = false
+        let snapshot = data
+        let url = dataURL
+        let app = UIApplication.shared
+        var taskId = UIBackgroundTaskIdentifier.invalid
+        taskId = app.beginBackgroundTask(withName: "bsl.save") {
+            app.endBackgroundTask(taskId)
+            taskId = .invalid
+        }
+        saveQueue.async {
+            Self.write(snapshot, to: url)
+            DispatchQueue.main.async {
+                if taskId != .invalid { app.endBackgroundTask(taskId); taskId = .invalid }
+            }
+        }
     }
 
     nonisolated private static func write(_ data: AppData, to url: URL) {

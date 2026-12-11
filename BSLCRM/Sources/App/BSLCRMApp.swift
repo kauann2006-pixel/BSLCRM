@@ -8,7 +8,6 @@ struct BSLCRMApp: App {
     @StateObject private var toasts = ToastCenter()
     @StateObject private var navigation = AppNavigation()
     @StateObject private var videos = VideoLibrary()
-    @Environment(\.scenePhase) private var scenePhase
 
     var body: some Scene {
         WindowGroup {
@@ -22,9 +21,6 @@ struct BSLCRMApp: App {
                 .environmentObject(ReplyRunner.shared)
                 .preferredColorScheme(.dark)
                 .tint(Theme.red)
-        }
-        .onChange(of: scenePhase) { phase in
-            if phase != .active { store.saveNow() }
         }
     }
 }
